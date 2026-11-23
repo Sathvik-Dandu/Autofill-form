@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Test 06 – React-style controlled inputs</title>
+<style>body{font:14px system-ui;max-width:560px;margin:24px auto}label{display:block;margin-top:10px;font-weight:600}input,textarea{width:100%;padding:6px}pre{background:#f3f3f3;padding:8px}</style></head>
+<body>
+<h1>Test 06 – Controlled inputs</h1>
+<p>Emulates React's value tracking: a change is only accepted when the <em>native</em> value setter is used
+(or the user types). Assigning <code>el.value = x</code> directly is ignored by the "framework".</p>
+<form id="f" onsubmit="event.preventDefault()">
+  <label for="r1">Company Name</label><input id="r1" name="company">
+  <label for="r2">Description</label><textarea id="r2" name="description" rows="3"></textarea>
+</form>
+<pre id="out">{}</pre>
+<script>
+  // --- faithful emulation of React's inputValueTracking ---
+  window.__state = {};
+  function track(node) {
+    var proto = Object.getPrototypeOf(node);
+    var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    var current = '' + node.value;
+    Object.defineProperty(node, 'value', {            // instance-level shadow, like React
+      configurable: true,
+      get: function () { return desc.get.call(this); },
+      set: function (v) { current = '' + v; desc.set.call(this, v); }
+    });
+    node._valueTracker = { getValue: function () { return current; }, setValue: function (v) { current = '' + v; } };
+  }
+  function render() {
+    document.getElementById('out').textContent = JSON.stringify(window.__state);
+    ['r1', 'r2'].forEach(function (id) {               // controlled: DOM mirrors state
+      var n = document.getElementById(id);
+      if (window.__state[n.name] !== undefined && n.value !== window.__state[n.name]) n.value = window.__state[n.name];
+    });
+  }
+  ['r1', 'r2'].forEach(function (id) { track(document.getElementById(id)); });
+  document.addEventListener('input', function (e) {   // React's onChange: only fires if tracker saw a change
+    var n = e.target, t = n && n._valueTracker;
+    if (!t) return;
+    if (t.getValue() === n.value) return;              // value "unchanged" from React's view -> ignored
+    t.setValue(n.value);
+    window.__state[n.name] = n.value;
+    window.__changeCount = (window.__changeCount || 0) + 1;
+    render();
+  });
+</script>
+</body></html>

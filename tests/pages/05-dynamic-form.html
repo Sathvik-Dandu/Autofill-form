@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Test 05 – Dynamically inserted form (AJAX / SPA)</title>
+<style>body{font:14px system-ui;max-width:560px;margin:24px auto}label{display:block;margin-top:10px;font-weight:600}input,textarea{width:100%;padding:6px}</style></head>
+<body>
+<h1>Test 05 – Dynamic form</h1>
+<nav><button id="route-a">Route A (form)</button> <button id="route-b">Route B (other form)</button></nav>
+<div id="app">Loading…</div>
+<script>
+  // Simulates an AJAX-loaded form that appears after the page has finished loading,
+  // and a single-page-app route change that re-renders the whole view.
+  var views = {
+    a: '<form id="f" onsubmit="event.preventDefault()"><label for="d1">Company Name</label><input id="d1"><label for="d2">Description</label><textarea id="d2" rows="3"></textarea></form>',
+    b: '<form id="g" onsubmit="event.preventDefault()"><label for="d3">Business Name</label><input id="d3"><label for="d4">Email</label><input id="d4" type="email"></form>'
+  };
+  function show(v){ document.getElementById('app').innerHTML = views[v]; }
+  window.__show = show;
+  document.getElementById('route-a').onclick = function(){ show('a'); history.pushState({}, '', '#a'); };
+  document.getElementById('route-b').onclick = function(){ show('b'); history.pushState({}, '', '#b'); };
+  setTimeout(function(){ show('a'); }, 300);
+</script>
+</body></html>

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Test 01 – Standard labels</title>
+<style>body{font:14px system-ui;max-width:560px;margin:24px auto}label{display:block;margin-top:10px;font-weight:600}input,textarea{width:100%;padding:6px}</style></head>
+<body>
+<h1>Test 01 – Standard labels</h1>
+<form id="f" onsubmit="event.preventDefault(); window.__submitted=(window.__submitted||0)+1; document.title='SUBMITTED'">
+  <label for="fld1">Company Name</label><input id="fld1" name="x1" type="text">
+  <label for="fld2">Website URL</label><input id="fld2" name="x2" type="url">
+  <label for="fld3">Email</label><input id="fld3" name="x3" type="email">
+  <label for="fld4">Description</label><textarea id="fld4" name="x4" rows="3"></textarea>
+  <label for="fld5">Phone</label><input id="fld5" name="x5" type="tel">
+  <p><button type="submit" id="submit">Submit listing</button></p>
+</form>
+</body></html>

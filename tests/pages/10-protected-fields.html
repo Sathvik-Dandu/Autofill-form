@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Test 10 – Fields that must NEVER be modified</title>
+<style>body{font:14px system-ui;max-width:560px;margin:24px auto}label{display:block;margin-top:8px;font-weight:600}input,textarea{width:100%;padding:6px}</style></head>
+<body>
+<h1>Test 10 – Protected fields</h1>
+<form id="f" onsubmit="event.preventDefault(); window.__submitted=(window.__submitted||0)+1">
+  <label for="x1">Company Name (password)</label><input id="x1" type="password" value="">
+  <label for="x2">Company Name (file)</label><input id="x2" type="file">
+  <input id="x3" type="hidden" name="company_name" value="hidden-original">
+  <label><input id="x4" type="checkbox" name="email"> Email</label>
+  <label><input id="x5" type="radio" name="desc" value="Description"> Description</label>
+  <input id="x6" type="submit" value="Company Name">
+  <input id="x7" type="reset" value="Email">
+  <input id="x8" type="button" value="Website">
+  <button id="x9" type="button">Description</button>
+  <label for="x10">Company Name (disabled)</label><input id="x10" disabled value="disabled-original">
+  <label for="x11">Company Name (readonly)</label><input id="x11" readonly value="readonly-original">
+  <label for="x12">Company Name (display:none)</label><input id="x12" style="display:none" value="none-original">
+  <label for="x13">Company Name (visibility:hidden)</label><input id="x13" style="visibility:hidden" value="vis-original">
+  <div hidden><label for="x14">Company Name (in hidden container)</label><input id="x14" value="container-original"></div>
+  <label for="x15">Company Name (opacity 0 honeypot)</label><input id="x15" style="opacity:0" value="">
+  <label for="x16">Company Name (off-screen honeypot)</label><input id="x16" style="position:absolute;left:-9999px" value="">
+  <input id="x17" type="image" alt="Company Name" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+  <hr>
+  <label for="ok1">Website</label><input id="ok1" value="">
+</form>
+</body></html>

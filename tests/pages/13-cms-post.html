@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Test 13 – CMS-style post form (decorated labels + iframe rich-text editors)</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto}label{display:block;margin-top:10px;font-weight:600}input,textarea{width:100%;padding:6px}iframe{width:100%;height:120px;border:1px solid #aaa}</style></head>
+<body>
+<h1>Test 13 – CMS-style post</h1>
+<form id="f" onsubmit="event.preventDefault(); window.__submitted=(window.__submitted||0)+1">
+  <label for="post_title">Post Title (max 70 characters) *</label><input id="post_title" name="t">
+  <label for="post_tags">Tags</label><input id="post_tags" name="tg">
+  <label for="post_desc">Description</label>
+  <!-- TinyMCE pattern: the real <textarea> is hidden and replaced by an iframe whose <body> is contenteditable -->
+  <textarea id="post_desc" style="display:none"></textarea>
+  <iframe id="post_desc_ifr" title="Rich Text Area" srcdoc="<!doctype html><html><body id='tinymce' contenteditable='true'><p><br></p></body></html>"></iframe>
+  <label for="meta_desc">Meta Description</label>
+  <textarea id="meta_desc" rows="2"></textarea>
+  <label for="ck_body">Summary</label>
+  <!-- CKEditor-4 / designMode pattern -->
+  <iframe id="ck_body_ifr" title="Summary editor" srcdoc="<!doctype html><html><body><script>document.designMode='on'</script></body></html>"></iframe>
+</form>
+</body></html>

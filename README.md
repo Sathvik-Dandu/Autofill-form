@@ -1,0 +1,182 @@
+<div align="center">
+
+<img src="icons/icon128.png" width="72" height="72" alt="">
+
+# Dynamic Form Assistant
+
+**Write a rule once. Fill every open form with it.**
+
+A Chrome extension for people who type the same company name, email, address and description into dozens of web forms.
+You save rules like `Company Name → Northwind Studio`, and it fills or replaces the matching fields in all your open tabs.
+It never submits anything and never opens or reloads a page.
+
+![Manifest V3](https://img.shields.io/badge/Manifest-V3-16171a?style=flat-square)
+![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-16171a?style=flat-square)
+![No dependencies](https://img.shields.io/badge/runtime_deps-0-16171a?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-84_passing-2f7d4f?style=flat-square)
+
+</div>
+
+<p align="center">
+  <img src="docs/popup-light.png" width="360" alt="The assistant in light mode: rule editor, bulk fill button with its shortcut, and the ordered rule list">
+  &nbsp;&nbsp;
+  <img src="docs/popup-dark.png" width="360" alt="The same view in dark mode">
+</p>
+
+---
+
+## What's new in 1.3
+
+| | |
+|---|---|
+| **Fill-field shortcut** | Click into a field and press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd>. A small picker opens next to the field; press a number or <kbd>Enter</kbd>. No more opening the popup for every unnamed field. |
+| **Rules stay in your order** | New rules go to the bottom. Editing a rule never moves it. Reorder with the arrows or by dragging the number. |
+| **Keep it open** | Choose how the toolbar icon opens the assistant: popup, docked side panel, or a floating window that stays until you close or minimise it. |
+| **Add rule from Diagnose** | Every field that has a name but no rule gets an **Add rule** button. One click puts the field name in the editor, so you only type the value. |
+| **Proper dialogs** | Delete, Clear all and Forget now ask in a dialog that matches the rest of the UI, shows exactly what will go, and has Cancel focused by default. |
+
+## Install
+
+1. Download or clone this repository.
+   ```bash
+   git clone https://github.com/Sathvik-Dandu/Autofill-form.git
+   ```
+2. Open `chrome://extensions` and switch on **Developer mode**.
+3. Click **Load unpacked** and pick the folder that contains `manifest.json`.
+4. Pin the extension from the puzzle-piece menu.
+
+Tabs that were already open work straight away; there is no need to refresh them.
+For `file://` pages, open the extension's **Details** and allow access to file URLs.
+
+## Everyday use
+
+1. Open the sites and forms you want to fill.
+2. In the assistant, type a **Field name** (add other names for the same field with commas: `Company, Company Name, Organization`) and a **Value**.
+3. Pick **Every site** or **One site** (the current site is filled in for you).
+4. Press **Save and fill open tabs**. Every open http/https tab is scanned and filled.
+
+Changed your description? Press **Edit**, change the value, then **Update and fill open tabs**. Every open form gets the new text, no refresh needed.
+
+### Keyboard shortcuts
+
+| Shortcut | What it does |
+|---|---|
+| <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd> | Open the rule picker on the field that has your cursor |
+| <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd> | Fill / replace in all open tabs (result shows on the toolbar badge) |
+| <kbd>Ctrl</kbd> <kbd>Enter</kbd> | In the Value box: save and fill |
+
+Inside the picker: <kbd>1</kbd>–<kbd>9</kbd> picks a rule by its number, <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Enter</kbd> fills, <kbd>Esc</kbd> closes.
+Pressing the shortcut again also closes it. Any other key closes it and goes to the page as normal.
+
+`Alt+Shift+K` was chosen because Chrome, Windows and the big web apps (Gmail, Google Docs, Notion, GitHub) don't use it.
+You can change both shortcuts at `chrome://extensions/shortcuts`; the assistant always shows the keys you actually set.
+
+### The rule picker
+
+<p align="center">
+  <img src="docs/picker.png" width="460" alt="The picker open under an unnamed field, listing three numbered rules with the first highlighted">
+</p>
+
+- It lists the rules that apply to the site, numbered in your rule order, so rule 3 is always <kbd>3</kbd>.
+- If a rule already matches the field by name, it is highlighted and marked **Match**, so <kbd>Enter</kbd> is enough.
+- The field keeps the cursor the whole time. Typing anything else closes the picker without getting in the way.
+- With **Remember on site** ticked, a field you picked by hand is recognised next time and filled automatically, by both auto-fill and the bulk button.
+- Payment, password, file, read-only and disabled fields are refused, with a short message saying why.
+
+### Popup, side panel or window
+
+The three icons in the header decide what the toolbar icon opens:
+
+| Icon | Opens as | Stays open |
+|---|---|---|
+| Popup | Chrome's standard popup | Until you click the page |
+| Side panel | Docked beside the page | Until you close the panel |
+| Window | A small floating window | Until you close or minimise it |
+
+Chrome doesn't let extensions pin a window above every other app, so for "always visible" the side panel is the dependable choice: it stays next to the page while you switch tabs.
+
+### Diagnose: why wasn't a field filled?
+
+<p align="center">
+  <img src="docs/diagnose.png" width="380" alt="Diagnose report with a summary row and fields grouped as filled, needing attention and skipped; unmatched fields have an Add rule button">
+</p>
+
+**Diagnose current tab** lists every field on the page in plain English, grouped as *Successfully filled*, *Needs attention* and *Skipped*, with the rule that was used, how it matched, and what to do about problems.
+Fields that have a name but no rule get **Add rule**: the name goes into the editor and the cursor lands in the Value box.
+Diagnose never changes the page. Technical detail (element ids, raw clues) goes to the browser console.
+
+### Deleting things
+
+<p align="center">
+  <img src="docs/confirm.png" width="300" alt="Delete confirmation dialog showing the rule's names and value, with Cancel and Delete rule buttons">
+</p>
+
+## How matching works
+
+The extension tries these in order and uses the first that fits; a stronger match always beats a weaker one.
+
+1. **Exact.** The site's field name equals one of your names.
+2. **Same after cleaning.** Ignores capitals, punctuation, `_` / `-`, camelCase and filler such as "Please enter your…".
+3. **One extra word.** Your name plus one harmless word: `Company` fills "Company Name".
+4. **Same meaning.** Built-in equivalents: company = business = organization, phone = mobile, email = mail, website = URL, zip = postal code, and so on.
+5. **Very close spelling.** `Organisation` ≈ `Organization`. Every meaningful word needs a near-identical partner.
+
+**Safeguards.** An extra meaningful word blocks a match, so `First Name` never fills "Last Name" and `Email` never fills "Alternate Email".
+If two different rules fit one field equally well, nothing is filled and Diagnose tells you.
+A site-specific rule beats a global one for the same field.
+Close-spelling matches are only applied when you press the bulk button, never by background auto-fill.
+
+**Signals read from the page:** `<label for>`, wrapping labels, `aria-label`, `aria-labelledby`, placeholder, `name`, `id`, `title`, `autocomplete` and short nearby text.
+Works with text-like inputs, textareas, single `<select>`, `contenteditable`, open shadow DOM, iframes, and TinyMCE / CKEditor-style editors.
+
+### Bulk button vs. auto-fill
+
+| | Bulk button | Auto-fill (Auto switch) |
+|---|---|---|
+| When | You press it | Page load, single-page-app navigation, forms added later |
+| Existing text | Replaced | Never overwritten |
+| Field you're typing in | Updated | Skipped |
+| Field you cleared | Refilled | Left empty |
+
+### Never touched
+
+Passwords, card numbers, CVV, OTP and other payment or security fields, file inputs, hidden, disabled and read-only fields, invisible or off-screen honeypots, checkboxes and radios. Forms are never submitted.
+
+## Privacy
+
+Rules live in `chrome.storage.local` on your machine. Nothing is sent anywhere: the extension has no server and makes no network requests.
+It asks for `tabs`, `scripting` and access to http/https pages because filling forms in your open tabs needs them; `sidePanel` powers the docked view.
+
+## Project layout
+
+| File | Role |
+|---|---|
+| `manifest.json` | MV3 manifest, shortcuts, permissions |
+| `popup.html` / `.css` / `.js` | The assistant UI (same page runs as popup, side panel and window) |
+| `background.js` | Service worker: bulk jobs, shortcuts, how the toolbar icon opens |
+| `tabManager.js` | Finds tabs and frames, injects on demand, bounded concurrency, retries |
+| `content.js` | In-page engine: bulk pass, debounced auto-fill, the shortcut picker |
+| `fieldDetector.js` | Finds eligible fields and their label signals |
+| `fieldMatcher.js` | Tiered matching, ambiguity detection, explanations |
+| `formFiller.js` | Native value setter plus input/change events (React, Vue, Angular friendly) |
+| `diagnostics.js` | Plain-English report model and copyable text |
+| `storage.js` | Rules, order and settings with serialised writes |
+| `tests/` | jsdom suite, real-Chrome suite, test pages |
+
+## Development
+
+```bash
+npm install
+npm test            # 84 tests in jsdom, no browser needed
+npm run test:e2e    # real Chrome; set CHROME_PATH to Chrome for Testing or Chromium
+npm run serve       # test pages at http://localhost:8765/pages/index.html
+```
+
+Branded Chrome builds block `--load-extension`, so the end-to-end suite needs Chrome for Testing or Chromium.
+Reliability details and known limits are in [`TEST_REPORT.md`](TEST_REPORT.md).
+
+## Limits
+
+- Very different wording still needs an extra name on the rule; matching is strict on purpose.
+- Chrome-protected pages (`chrome://`, the Web Store) can't be scripted. Sleeping tabs are reported, not reloaded.
+- Custom dropdown widgets (Select2, React-Select) and some rich-text editors may refuse programmatic input. Diagnose will say so.

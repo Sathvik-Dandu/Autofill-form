@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dynamic Form Assistant</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon48.png" alt="" class="logo" width="26" height="26">
+      <div class="brand-text">
+        <h1>Form Assistant</h1>
+        <p class="sub">Rules in, forms filled</p>
+      </div>
+    </div>
+    <div class="top-tools">
+      <div class="views" role="radiogroup" aria-label="How the assistant opens">
+        <button type="button" class="view-btn" role="radio" data-view="popup" aria-checked="true" title="Popup: closes when you click the page">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5 6h6M5 8.5h4"/></svg>
+          <span class="sr">Popup</span>
+        </button>
+        <button type="button" class="view-btn" role="radio" data-view="panel" aria-checked="false" title="Side panel: stays docked next to the page">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M10 2.5v11"/></svg>
+          <span class="sr">Side panel</span>
+        </button>
+        <button type="button" class="view-btn" role="radio" data-view="window" aria-checked="false" title="Window: stays open until you close or minimise it">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="10" height="9" rx="1.5"/><path d="M11.5 13.5h-8a2 2 0 0 1-2-2v-6"/></svg>
+          <span class="sr">Window</span>
+        </button>
+      </div>
+      <label class="switch" title="Fill empty matching fields on their own when a page loads or a form appears">
+        <input type="checkbox" id="autoToggle">
+        <span class="track"><span class="thumb"></span></span>
+        <span class="switch-label">Auto</span>
+      </label>
+    </div>
+  </header>
+
+  <main>
+    <section class="card" id="editor" aria-labelledby="editorTitle">
+      <div class="card-head">
+        <h2 id="editorTitle">New rule</h2>
+        <button id="cancelEdit" class="link hidden" type="button">Cancel edit</button>
+      </div>
+
+      <label for="fieldName">Field name</label>
+      <input id="fieldName" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Company Name, Business Name, Organization" aria-describedby="aliasHelp">
+      <div id="aliasPreview" class="alias-preview" aria-live="polite"></div>
+      <p id="aliasHelp" class="hint">Separate other names for the same field with commas. Commas inside the value are kept.</p>
+
+      <label for="fieldValue">Value</label>
+      <textarea id="fieldValue" rows="3" spellcheck="false" placeholder="Digital Connect"></textarea>
+
+      <div class="scope">
+        <div class="seg" role="radiogroup" aria-label="Where this rule applies">
+          <input type="radio" name="scope" id="scopeGlobal" value="global" checked>
+          <label for="scopeGlobal">Every site</label>
+          <input type="radio" name="scope" id="scopeSite" value="site">
+          <label for="scopeSite">One site</label>
+        </div>
+        <input id="domain" type="text" class="hidden" autocomplete="off" spellcheck="false"
+               placeholder="example.com" aria-label="Website domain">
+      </div>
+
+      <div id="formError" class="error hidden" role="alert"></div>
+
+      <div class="btn-row">
+        <button id="addFill" class="btn primary" type="button">Save and fill open tabs</button>
+        <button id="saveOnly" class="btn" type="button">Save</button>
+      </div>
+    </section>
+
+    <section class="card" id="bulk" aria-label="Fill open tabs">
+      <button id="fillAll" class="btn marker wide" type="button">
+        <span>Fill / replace in all open tabs</span>
+        <span class="kbd-row" id="fillAllKeys" aria-hidden="true"></span>
+      </button>
+      <p id="statusLine" class="status-line" role="status" aria-live="polite">Ready.</p>
+      <div class="bar hidden" id="bar"><div id="barFill"></div></div>
+      <dl class="stats" id="stats">
+        <div><dt>Tabs found</dt><dd id="stTabs">0</dd></div>
+        <div><dt>Processed</dt><dd id="stOk">0</dd></div>
+        <div><dt>Blocked</dt><dd id="stBad">0</dd></div>
+        <div><dt>Matched</dt><dd id="stMatched">0</dd></div>
+        <div><dt>Filled</dt><dd id="stFilled">0</dd></div>
+        <div><dt>Replaced</dt><dd id="stReplaced">0</dd></div>
+        <div><dt>Already set</dt><dd id="stSame">0</dd></div>
+        <div><dt>Left as is</dt><dd id="stLeft">0</dd></div>
+        <div><dt>No rule</dt><dd id="stNoRule">0</dd></div>
+      </dl>
+      <button id="diagnose" class="diag-btn" type="button">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+        <span>Diagnose current tab</span>
+        <span class="diag-sub">why wasn't a field filled?</span>
+      </button>
+      <div id="diag" class="diag hidden">
+        <div class="diag-head">
+          <span class="diag-title">Report</span>
+          <span class="diag-actions">
+            <button id="copyDiag" class="link" type="button">Copy</button>
+            <button id="closeDiag" class="link" type="button">Close</button>
+          </span>
+        </div>
+        <div id="diagView" class="dg"></div>
+        <pre id="diagText" class="hidden"></pre>
+      </div>
+      <details id="problems" class="hidden">
+        <summary id="problemsSummary">Problems</summary>
+        <ul id="problemList"></ul>
+      </details>
+    </section>
+
+    <section class="card" id="rulesCard" aria-labelledby="rulesTitle">
+      <div class="card-head">
+        <h2 id="rulesTitle">Saved rules <span id="ruleCount" class="count">0</span></h2>
+        <button id="clearAll" class="link danger" type="button">Clear all</button>
+      </div>
+      <div class="focus-help">
+        <p>Click into any field on the page, then press <span class="kbd-row" id="fillFieldKeys"></span> and pick a rule. The numbers match the order below.</p>
+        <div class="focus-foot">
+          <label class="remember"><input type="checkbox" id="rememberField" checked> Remember picked fields on that site</label>
+          <button id="forgetFields" class="link danger hidden" type="button"></button>
+        </div>
+      </div>
+      <ol id="ruleList" class="rules"></ol>
+      <p id="emptyRules" class="empty">No rules yet. Add your first one above.</p>
+    </section>
+  </main>
+
+  <dialog id="confirmDlg" class="dlg" aria-labelledby="dlgTitle" aria-describedby="dlgBody">
+    <form method="dialog">
+      <div class="dlg-mark" aria-hidden="true">
+        <svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>
+      </div>
+      <h3 id="dlgTitle">Delete rule?</h3>
+      <p id="dlgBody"></p>
+      <div id="dlgPreview" class="dlg-preview hidden"></div>
+      <div class="dlg-actions">
+        <button value="cancel" class="btn" type="submit" id="dlgCancel">Cancel</button>
+        <button value="ok" class="btn danger" type="submit" id="dlgOk">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="storage.js"></script>
+  <script src="diagnostics.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

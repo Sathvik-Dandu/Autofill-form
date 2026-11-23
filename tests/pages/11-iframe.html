@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Test 11 – Form inside an iframe</title>
+<style>body{font:14px system-ui;max-width:640px;margin:24px auto}iframe{width:100%;height:420px;border:1px solid #ccc}</style></head>
+<body>
+<h1>Test 11 – Same-origin iframe</h1>
+<p>The form below lives in a frame. The content script runs in all frames, and "Fill all" targets all frames of each tab.
+(Cross-origin frames work too when the page is http/https; frames Chrome refuses to script are reported, not faked.)</p>
+<iframe src="02-different-labels.html" title="embedded form"></iframe>
+</body></html>

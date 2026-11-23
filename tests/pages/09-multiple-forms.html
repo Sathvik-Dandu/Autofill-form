@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Test 09 – Multiple forms on one page</title>
+<style>body{font:14px system-ui;max-width:560px;margin:24px auto}fieldset{margin:14px 0}label{display:block;margin-top:8px;font-weight:600}input,textarea{width:100%;padding:6px}</style></head>
+<body>
+<h1>Test 09 – Multiple forms</h1>
+<form id="newsletter" onsubmit="event.preventDefault()"><fieldset><legend>Newsletter</legend>
+  <label for="m1">Email</label><input id="m1" type="email">
+</fieldset></form>
+
+<form id="listing" onsubmit="event.preventDefault()"><fieldset><legend>Business listing</legend>
+  <label for="m2">Business Name</label><input id="m2">
+  <label for="m3">Website</label><input id="m3">
+  <label for="m4">Description</label><textarea id="m4" rows="3"></textarea>
+</fieldset></form>
+
+<form id="search" onsubmit="event.preventDefault()" role="search"><fieldset><legend>Search</legend>
+  <label for="m5">Search</label><input id="m5" type="search">
+</fieldset></form>
+
+<table><tr><td>Company</td><td><input id="m6"></td></tr>
+<tr><td>Phone Number</td><td><input id="m7"></td></tr></table>
+</body></html>

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Test 08 – Unmatched / look-alike fields</title>
+<style>body{font:14px system-ui;max-width:560px;margin:24px auto}label{display:block;margin-top:10px;font-weight:600}input{width:100%;padding:6px}</style></head>
+<body>
+<h1>Test 08 – Unmatched fields</h1>
+<p>Only "Company Name" is a real match. The others must stay untouched (no fuzzy guessing).</p>
+<form id="f" onsubmit="event.preventDefault()">
+  <label for="u1">Company Name</label><input id="u1">
+  <label for="u2">Company Address</label><input id="u2">
+  <label for="u3">Company Size</label><input id="u3">
+  <label for="u4">Favorite Color</label><input id="u4">
+  <label for="u5">Fax</label><input id="u5">
+  <label for="u6">Facebook URL</label><input id="u6" type="url">
+  <label for="u7">Curl command</label><input id="u7">
+</form>
+</body></html>

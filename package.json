@@ -1,0 +1,15 @@
+{
+  "name": "dynamic-form-assistant",
+  "version": "1.3.0",
+  "private": true,
+  "description": "Dynamic Form Assistant - Chrome MV3 extension (dev/test tooling only)",
+  "scripts": {
+    "test": "node tests/run-tests.js",
+    "test:e2e": "node tests/e2e-chrome.js",
+    "serve": "node tests/serve.js"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.0",
+    "puppeteer-core": "^25.16.0"
+  }
+}
