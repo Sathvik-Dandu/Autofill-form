@@ -10,7 +10,7 @@
 (function (root) {
   'use strict';
 
-  const KEYS = { RULES: 'dfa_rules', SETTINGS: 'dfa_settings', DRAFT: 'dfa_draft', FIELDMAP: 'dfa_fieldmap' };
+  const KEYS = { RULES: 'dfa_rules', SETTINGS: 'dfa_settings', DRAFT: 'dfa_draft', FIELDMAP: 'dfa_fieldmap', WORKSPACES: 'dfa_workspaces', ACTIVE_WS: 'dfa_active_workspace', OVERLAY: 'dfa_overlay' };
   const DEFAULT_SETTINGS = { autoFill: true, viewMode: 'popup', rememberField: true };
   const VIEW_MODES = ['popup', 'panel', 'window'];
 
@@ -252,11 +252,172 @@
       return map[h].length;
     });
   }
+  function removeFieldMapping(host, key) {
+    return enqueue(async () => {
+      const h = normalizeDomain(host);
+      const map = await getFieldMap();
+      const list = (map[h] || []).filter((x) => x.key !== key);
+      if (list.length) map[h] = list; else delete map[h];
+      await writeKey(KEYS.FIELDMAP, map);
+      return list.length;
+    });
+  }
+
   function clearFieldMap() {
     return enqueue(async () => {
       const n = Object.values(await getFieldMap()).reduce((a, l) => a + l.length, 0);
       await writeKey(KEYS.FIELDMAP, {});
       return n;
+    });
+  }
+
+  /* ---- workspaces: named sets of rules you can save, load, export to a file and import in any Chrome profile ---- */
+  const WORKSPACE_FORMAT = 'dynamic-form-assistant/workspace';
+
+  function cleanName(name) { return String(name == null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, 60); }
+
+  /** Remembered fields that point at the given rules, keyed by host. */
+  function fieldmapFor(map, ruleIds) {
+    const ids = new Set(ruleIds);
+    const out = {};
+    Object.keys(map || {}).forEach((h) => {
+      const kept = (map[h] || []).filter((x) => ids.has(x.ruleId));
+      if (kept.length) out[h] = kept;
+    });
+    return out;
+  }
+
+  /** Validate rules coming from a file or an old workspace; drops anything malformed, keeps order. */
+  function sanitizeRules(list) {
+    const out = [];
+    const seenIds = new Set();
+    const seenKeys = new Set();
+    (Array.isArray(list) ? list : []).forEach((r) => {
+      if (!r || typeof r !== 'object') return;
+      const v = validateRuleInput({ nameText: r.nameText || (Array.isArray(r.terms) ? r.terms.join(', ') : ''), value: r.value, scope: r.scope, domain: r.domain });
+      if (!v.ok) return;
+      const key = ruleKey(v.cleaned);
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      let id = typeof r.id === 'string' && /^[\w-]{1,64}$/.test(r.id) && !seenIds.has(r.id) ? r.id : newId();
+      seenIds.add(id);
+      const now = Date.now();
+      out.push(Object.assign({ id, createdAt: Number(r.createdAt) || now, updatedAt: Number(r.updatedAt) || now }, v.cleaned));
+    });
+    return out;
+  }
+
+  function sanitizeFieldmap(map, ruleIds) {
+    const ids = new Set(ruleIds);
+    const out = {};
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return out;
+    Object.keys(map).forEach((h) => {
+      const host = normalizeDomain(h);
+      if (!host || !Array.isArray(map[h])) return;
+      const kept = map[h].filter((x) => x && typeof x.key === 'string' && ids.has(x.ruleId))
+        .map((x) => ({ key: x.key.slice(0, 600), ruleId: x.ruleId, label: String(x.label || '').slice(0, 60), at: Number(x.at) || Date.now() }));
+      if (kept.length) out[host] = kept.slice(-MAX_MAPPINGS_PER_HOST);
+    });
+    return out;
+  }
+
+  async function getWorkspaces() {
+    const list = await readKey(KEYS.WORKSPACES, []);
+    return Array.isArray(list) ? list : [];
+  }
+  async function getActiveWorkspace() { return readKey(KEYS.ACTIVE_WS, null); }
+
+  /** Save the current rules (and their remembered fields) under a name. Same name (any case) overwrites. */
+  function saveWorkspace(name) {
+    return enqueue(async () => {
+      const n = cleanName(name);
+      if (!n) throw new Error('Give the workspace a name.');
+      const rules = await getRules();
+      if (!rules.length) throw new Error('There are no rules to save yet.');
+      const list = await getWorkspaces();
+      const now = Date.now();
+      let ws = list.find((w) => w.name.toLowerCase() === n.toLowerCase());
+      const created = !ws;
+      if (!ws) { ws = { id: 'w_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 6), createdAt: now }; list.push(ws); }
+      Object.assign(ws, { name: n, rules, fieldmap: fieldmapFor(await getFieldMap(), rules.map((r) => r.id)), updatedAt: now });
+      await writeKey(KEYS.WORKSPACES, list);
+      await writeKey(KEYS.ACTIVE_WS, ws.id);
+      return { workspace: ws, created };
+    });
+  }
+
+  /** Replace the current rules with a saved workspace's rules, in its saved order. */
+  function loadWorkspace(id) {
+    return enqueue(async () => {
+      const ws = (await getWorkspaces()).find((w) => w.id === id);
+      if (!ws) throw new Error('That workspace no longer exists.');
+      const rules = sanitizeRules(ws.rules);
+      await writeKey(KEYS.RULES, rules);
+      // keep remembered fields of other rules out; bring back the workspace's own
+      await writeKey(KEYS.FIELDMAP, sanitizeFieldmap(ws.fieldmap, rules.map((r) => r.id)));
+      await writeKey(KEYS.ACTIVE_WS, ws.id);
+      return { workspace: ws, count: rules.length };
+    });
+  }
+
+  function renameWorkspace(id, name) {
+    return enqueue(async () => {
+      const n = cleanName(name);
+      if (!n) throw new Error('Give the workspace a name.');
+      const list = await getWorkspaces();
+      if (list.some((w) => w.id !== id && w.name.toLowerCase() === n.toLowerCase())) throw new Error('Another workspace already has that name.');
+      const ws = list.find((w) => w.id === id);
+      if (!ws) throw new Error('That workspace no longer exists.');
+      ws.name = n;
+      await writeKey(KEYS.WORKSPACES, list);
+      return ws;
+    });
+  }
+
+  function deleteWorkspace(id) {
+    return enqueue(async () => {
+      const list = await getWorkspaces();
+      const next = list.filter((w) => w.id !== id);
+      await writeKey(KEYS.WORKSPACES, next);
+      if ((await getActiveWorkspace()) === id) await writeKey(KEYS.ACTIVE_WS, null);
+      return list.length - next.length;
+    });
+  }
+
+  /** The JSON written to disk. Plain data only, readable and hand-editable. */
+  function workspaceToFile(ws) {
+    return {
+      format: WORKSPACE_FORMAT, version: 1, exportedAt: new Date().toISOString(),
+      name: ws.name,
+      rules: (ws.rules || []).map((r) => ({ id: r.id, nameText: r.nameText, terms: r.terms, value: r.value, scope: r.scope, domain: r.domain })),
+      rememberedFields: ws.fieldmap || {},
+    };
+  }
+
+  /** Parse a workspace file (text). Returns { name, rules, fieldmap } or throws a readable error. */
+  function parseWorkspaceFile(text) {
+    let data;
+    try { data = JSON.parse(String(text).replace(/^﻿/, '')); } catch (e) { throw new Error('That file is not valid JSON.'); }
+    if (Array.isArray(data)) data = { rules: data };                       // a bare list of rules is accepted too
+    if (!data || typeof data !== 'object' || !Array.isArray(data.rules)) throw new Error('That file is not a Form Assistant workspace.');
+    if (data.format && data.format !== WORKSPACE_FORMAT) throw new Error('That file is not a Form Assistant workspace.');
+    const rules = sanitizeRules(data.rules);
+    if (!rules.length) throw new Error('The file has no usable rules.');
+    return { name: cleanName(data.name) || 'Imported workspace', rules, fieldmap: sanitizeFieldmap(data.rememberedFields || data.fieldmap, rules.map((r) => r.id)) };
+  }
+
+  /** Store an imported workspace. A name that already exists gets " (2)", " (3)"… so nothing is overwritten. */
+  function importWorkspace(parsed) {
+    return enqueue(async () => {
+      const list = await getWorkspaces();
+      let name = parsed.name;
+      const taken = (n) => list.some((w) => w.name.toLowerCase() === n.toLowerCase());
+      for (let i = 2; taken(name); i++) name = cleanName(parsed.name).slice(0, 54) + ' (' + i + ')';
+      const now = Date.now();
+      const ws = { id: 'w_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 6), name, rules: parsed.rules, fieldmap: parsed.fieldmap, createdAt: now, updatedAt: now };
+      list.push(ws);
+      await writeKey(KEYS.WORKSPACES, list);
+      return ws;
     });
   }
 
@@ -267,7 +428,9 @@
     KEYS, DEFAULT_SETTINGS, VIEW_MODES,
     normText, parseTerms, normalizeDomain, hostMatchesDomain, rulesForHosts, ruleKey, validateRuleInput,
     getRules, getSettings, setSettings, upsertRule, deleteRule, moveRule, clearRules, getDraft, setDraft,
-    getFieldMap, mapForHosts, addFieldMapping, clearFieldMap,
+    getFieldMap, mapForHosts, addFieldMapping, removeFieldMapping, clearFieldMap,
+    getWorkspaces, getActiveWorkspace, saveWorkspace, loadWorkspace, renameWorkspace, deleteWorkspace,
+    workspaceToFile, parseWorkspaceFile, importWorkspace, sanitizeRules,
   };
 
   root.DFA = root.DFA || {};

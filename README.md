@@ -13,7 +13,7 @@ It never submits anything and never opens or reloads a page.
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-16171a?style=flat-square)
 ![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-16171a?style=flat-square)
 ![No dependencies](https://img.shields.io/badge/runtime_deps-0-16171a?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-84_passing-2f7d4f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-88_passing-2f7d4f?style=flat-square)
 
 </div>
 
@@ -25,15 +25,21 @@ It never submits anything and never opens or reloads a page.
 
 ---
 
-## What's new in 1.3
+## What's new in 1.4
 
 | | |
 |---|---|
-| **Fill-field shortcut** | Click into a field and press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd>. A small picker opens next to the field; press a number or <kbd>Enter</kbd>. No more opening the popup for every unnamed field. |
-| **Rules stay in your order** | New rules go to the bottom. Editing a rule never moves it. Reorder with the arrows or by dragging the number. |
-| **Keep it open** | Choose how the toolbar icon opens the assistant: popup, docked side panel, or a floating window that stays until you close or minimise it. |
-| **Add rule from Diagnose** | Every field that has a name but no rule gets an **Add rule** button. One click puts the field name in the editor, so you only type the value. |
-| **Proper dialogs** | Delete, Clear all and Forget now ask in a dialog that matches the rest of the UI, shows exactly what will go, and has Cancel focused by default. |
+| **Workspaces** | Save your current rules as a named workspace ("Directory listings", "Job applications") and load it back in one click, a month later or right after switching to another set. |
+| **Workspace files** | Export any workspace to a `.json` file on your computer and import it in another Chrome profile, another browser install or another machine. Rule order and remembered fields come along. |
+| **Pinned on page** | The third view mode now pins the assistant on top of the website itself. Clicking the page no longer hides it; it stays on every tab until you minimise or close it. |
+| **Remembered fields, visible** | Fields you assigned with the shortcut are listed per site, each with its own Forget button, so you can see what the extension has stored. |
+
+<details>
+<summary>1.3</summary>
+
+Fill-field shortcut (<kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd>), stable rule order with drag to reorder, side panel mode, **Add rule** straight from the Diagnose report, and styled confirm dialogs.
+
+</details>
 
 ## Install
 
@@ -71,6 +77,35 @@ Pressing the shortcut again also closes it. Any other key closes it and goes to 
 `Alt+Shift+K` was chosen because Chrome, Windows and the big web apps (Gmail, Google Docs, Notion, GitHub) don't use it.
 You can change both shortcuts at `chrome://extensions/shortcuts`; the assistant always shows the keys you actually set.
 
+### Workspaces
+
+<p align="center">
+  <img src="docs/workspaces.png" width="380" alt="Workspace card showing the active workspace marked Saved, a list of two workspaces with Load, Export, Rename and Delete, and an Import file button">
+</p>
+
+A workspace is a named copy of your rules, in their order, plus the unnamed fields you taught it.
+
+- **Save** writes the current rules into the active workspace. **Save as new** starts another one.
+- The badge next to the name tells you whether the rules you are using now are **Saved** or have **Unsaved changes**.
+- **Load** swaps your current rules for the workspace's. If the current rules aren't saved anywhere, the dialog says so before anything is replaced.
+- **Export** downloads `name.form-workspace.json`. Keep it anywhere on your computer.
+- **Import file** reads one of those files. It works in any Chrome profile, so you can move a set of rules between profiles or machines. Importing never overwrites: a name that already exists gets "(2)".
+
+The file is plain JSON, so you can read it, keep it in a backup folder, or edit a value by hand.
+
+### Fields without a name
+
+<p align="center">
+  <img src="docs/remembered.png" width="380" alt="Help box explaining the Alt Shift K shortcut, with a list of fields remembered on the current site, each with a Forget button">
+</p>
+
+1. Click into the field on the page.
+2. Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd> and pick the rule (press its number).
+3. With **Remember** on, the extension stores where that field sits on the site. From then on it fills by itself, through auto-fill and the bulk button, and the picker marks it **Saved**.
+
+The list under the help text shows every field remembered on the current site, and each can be forgotten on its own.
+If Chrome hasn't assigned the shortcut (another extension took it), the assistant says so and links to the shortcuts page.
+
 ### The rule picker
 
 <p align="center">
@@ -83,7 +118,11 @@ You can change both shortcuts at `chrome://extensions/shortcuts`; the assistant 
 - With **Remember on site** ticked, a field you picked by hand is recognised next time and filled automatically, by both auto-fill and the bulk button.
 - Payment, password, file, read-only and disabled fields are refused, with a short message saying why.
 
-### Popup, side panel or window
+### Popup, side panel or pinned on page
+
+<p align="center">
+  <img src="docs/pinned.png" width="720" alt="The assistant pinned over a website form, with a dark title bar holding minimise and close buttons">
+</p>
 
 The three icons in the header decide what the toolbar icon opens:
 
@@ -91,9 +130,11 @@ The three icons in the header decide what the toolbar icon opens:
 |---|---|---|
 | Popup | Chrome's standard popup | Until you click the page |
 | Side panel | Docked beside the page | Until you close the panel |
-| Window | A small floating window | Until you close or minimise it |
+| Pinned on page | Floating over the website, on every tab | Until you minimise or close it |
 
-Chrome doesn't let extensions pin a window above every other app, so for "always visible" the side panel is the dependable choice: it stays next to the page while you switch tabs.
+The pinned panel can be dragged by its title bar and remembers where you put it. Minimise shrinks it to a small pill in the corner; click the pill to bring it back.
+You can click and type on the page while it is open, and **Fill field** still fills the field you were last in.
+On pages Chrome protects (`chrome://`, the Web Store) nothing can be drawn over the page, so the toolbar icon opens the side panel there instead.
 
 ### Diagnose: why wasn't a field filled?
 
@@ -144,8 +185,8 @@ Passwords, card numbers, CVV, OTP and other payment or security fields, file inp
 
 ## Privacy
 
-Rules live in `chrome.storage.local` on your machine. Nothing is sent anywhere: the extension has no server and makes no network requests.
-It asks for `tabs`, `scripting` and access to http/https pages because filling forms in your open tabs needs them; `sidePanel` powers the docked view.
+Rules and workspaces live in `chrome.storage.local` on your machine, and exported workspace files go wherever you save them. Nothing is sent anywhere: the extension has no server and makes no network requests.
+It asks for `tabs`, `scripting` and access to http/https pages because filling forms in your open tabs needs them; `sidePanel` powers the docked view. The pinned panel is the extension's own page shown in a frame, so the website cannot read it.
 
 ## Project layout
 
@@ -155,19 +196,19 @@ It asks for `tabs`, `scripting` and access to http/https pages because filling f
 | `popup.html` / `.css` / `.js` | The assistant UI (same page runs as popup, side panel and window) |
 | `background.js` | Service worker: bulk jobs, shortcuts, how the toolbar icon opens |
 | `tabManager.js` | Finds tabs and frames, injects on demand, bounded concurrency, retries |
-| `content.js` | In-page engine: bulk pass, debounced auto-fill, the shortcut picker |
+| `content.js` | In-page engine: bulk pass, debounced auto-fill, the shortcut picker, the pinned panel |
 | `fieldDetector.js` | Finds eligible fields and their label signals |
 | `fieldMatcher.js` | Tiered matching, ambiguity detection, explanations |
 | `formFiller.js` | Native value setter plus input/change events (React, Vue, Angular friendly) |
 | `diagnostics.js` | Plain-English report model and copyable text |
-| `storage.js` | Rules, order and settings with serialised writes |
+| `storage.js` | Rules, order, settings, workspaces and workspace files, with serialised writes |
 | `tests/` | jsdom suite, real-Chrome suite, test pages |
 
 ## Development
 
 ```bash
 npm install
-npm test            # 84 tests in jsdom, no browser needed
+npm test            # 88 tests in jsdom, no browser needed
 npm run test:e2e    # real Chrome; set CHROME_PATH to Chrome for Testing or Chromium
 npm run serve       # test pages at http://localhost:8765/pages/index.html
 ```

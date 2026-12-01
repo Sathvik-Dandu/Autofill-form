@@ -74,7 +74,7 @@ async function flashBadge(text, ok) {
   } catch (e) { /* ignore */ }
 }
 
-/** Active tab of the browser window the user is working in (never our own floating window). */
+/** Active tab of the browser window the user is working in. */
 async function workingTab() {
   try {
     const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] });
@@ -94,7 +94,12 @@ async function openPickerForFocusedField() {
   catch (e) { flashBadge('!', false); return; }        // chrome:// page, web store, etc.
   const send = (frameId, msg) => chrome.tabs.sendMessage(tab.id, msg, { frameId }).catch(() => null);
   if (found.pick) {
-    const res = await send(found.pick.frameId, { type: 'DFA_PICKER' });
+    let res = await send(found.pick.frameId, { type: 'DFA_PICKER' });
+    if (!res) {
+      // the page kept a script from before an extension update: load a fresh one into that frame and try again
+      try { await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [found.pick.frameId] }, files: DFA.tabs.CONTENT_FILES }); } catch (e) { /* ignore */ }
+      res = await send(found.pick.frameId, { type: 'DFA_PICKER' });
+    }
     if (!res) flashBadge('!', false);
     return;
   }
@@ -111,26 +116,35 @@ chrome.commands.onCommand.addListener(async (command) => {
 });
 
 /* ---------------- how the toolbar icon opens the assistant ---------------- */
-// popup  : Chrome's normal popup, closes when you click away.
-// panel  : Chrome side panel, stays docked next to the page until you close it.
-// window : a small floating window that stays open until you close or minimise it.
+// popup   : Chrome's normal popup, closes when you click away.
+// panel   : Chrome side panel, stays docked next to the page until you close it.
+// overlay : pinned on the page itself, above the website, on every tab, until you minimise or close it.
+//           (Chrome gives extensions no "always on top" window, so the panel lives inside the page instead.)
 
-const WINDOW_KEY = 'dfa_window_id';
+let cachedMode = 'popup';
 
-async function openFloatingWindow() {
+/** Show the pinned panel. Its open/minimised state is shared through storage, so every tab follows. */
+async function showOverlay(tabId) {
+  const tab = tabId != null ? await chrome.tabs.get(tabId).catch(() => null) : await workingTab();
+  if (!tab || !DFA.tabs.isHttp(tab.url) || DFA.tabs.isProtectedUrl(tab.url)) return { ok: false, error: 'Chrome does not allow extensions on this page' };
   try {
-    const { [WINDOW_KEY]: id } = await chrome.storage.session.get(WINDOW_KEY);
-    if (id != null) {
-      const w = await chrome.windows.get(id).catch(() => null);
-      if (w) { await chrome.windows.update(id, { focused: true, state: 'normal' }); return id; }
-    }
-  } catch (e) { /* create a new one */ }
-  const w = await chrome.windows.create({ url: 'popup.html?view=window', type: 'popup', width: 440, height: 760, focused: true });
-  await chrome.storage.session.set({ [WINDOW_KEY]: w.id }).catch(() => {});
-  return w.id;
+    const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => !!globalThis.__DFA_LOADED__ });
+    if (!r || !r.result) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: DFA.tabs.CONTENT_FILES });
+  } catch (e) { return { ok: false, error: 'this page cannot be scripted' }; }
+  const K = DFA.storage.KEYS.OVERLAY;
+  const cur = (await chrome.storage.local.get(K))[K] || {};
+  await chrome.storage.local.set({ [K]: Object.assign({}, cur, { open: true, minimized: false, at: Date.now() }) });
+  return { ok: true };
+}
+
+async function hideOverlay() {
+  const K = DFA.storage.KEYS.OVERLAY;
+  const cur = (await chrome.storage.local.get(K))[K];
+  if (cur && cur.open) await chrome.storage.local.set({ [K]: Object.assign({}, cur, { open: false }) });
 }
 
 async function applyViewMode(mode) {
+  cachedMode = mode;
   try {
     await chrome.action.setPopup({ popup: mode === 'popup' ? 'popup.html' : '' });
     if (chrome.sidePanel) {
@@ -138,6 +152,7 @@ async function applyViewMode(mode) {
       await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: mode === 'panel' });
     }
   } catch (e) { /* older Chrome: popup keeps working */ }
+  if (mode !== 'overlay') hideOverlay().catch(() => {});
 }
 
 async function syncViewMode() {
@@ -146,24 +161,20 @@ async function syncViewMode() {
   return s.viewMode;
 }
 
-// Only fires when there is no popup, i.e. in "window" mode (panel mode is handled by Chrome itself).
-chrome.action.onClicked.addListener(async () => {
+// Only fires when there is no popup, i.e. in pinned mode (panel mode is handled by Chrome itself).
+chrome.action.onClicked.addListener(async (tab) => {
+  const web = tab && DFA.tabs.isHttp(tab.url) && !DFA.tabs.isProtectedUrl(tab.url);
+  // On chrome:// pages nothing can be pinned, so use the side panel there. It must open inside the click.
+  if (!web && cachedMode === 'overlay' && chrome.sidePanel && chrome.sidePanel.open) { chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {}); return; }
   const mode = await syncViewMode();
-  if (mode === 'window') openFloatingWindow();
-});
-
-chrome.windows.onRemoved.addListener(async (id) => {
-  try {
-    const { [WINDOW_KEY]: wid } = await chrome.storage.session.get(WINDOW_KEY);
-    if (wid === id) await chrome.storage.session.remove(WINDOW_KEY);
-  } catch (e) { /* ignore */ }
+  if (mode === 'overlay' && web) showOverlay(tab.id);
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !changes[DFA.storage.KEYS.SETTINGS]) return;
   const next = changes[DFA.storage.KEYS.SETTINGS].newValue || {};
   const prev = changes[DFA.storage.KEYS.SETTINGS].oldValue || {};
-  if (next.viewMode !== prev.viewMode) applyViewMode(next.viewMode || 'popup');
+  if (next.viewMode !== prev.viewMode) syncViewMode();
 });
 
 chrome.runtime.onStartup.addListener(() => { syncViewMode(); });

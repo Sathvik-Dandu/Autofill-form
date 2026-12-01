@@ -195,7 +195,9 @@
   /** The editable element that currently has the cursor in THIS frame, or why there is none. */
   function focusTarget() {
     const doc = root.document;
-    const a = deepActive(doc);
+    let a = deepActive(doc);
+    // Clicking the pinned panel moves focus into it; the field you were in is still the one you mean.
+    if (a && ui.host && a === ui.host) a = state.lastField && state.lastField.isConnected ? state.lastField : null;
     if (a && /^(IFRAME|FRAME)$/.test(a.tagName)) return { delegated: true };      // focus is inside a child frame
     let el = a, kind = '';
     if (!a || a === doc.body || a === doc.documentElement) {
@@ -340,10 +342,10 @@
 
     const signals = DFA.detector.getFieldSignals(t.el);
     const label = DFA.detector.getDisplayLabel(t.el, signals);
-    let suggested = '';
+    let suggested = '', rememberedHere = false;
     try {
       const res = resolveField(t.el, signals, DFA.matcher.compileRules(rules), rememberedMap({}, hosts), new Map());
-      if (res.kind === 'match') suggested = res.match.rule.id;
+      if (res.kind === 'match') { suggested = res.match.rule.id; rememberedHere = res.match.method === 'remembered'; }
     } catch (e) { /* no suggestion */ }
 
     let active = Math.max(0, rules.findIndex((r) => r.id === suggested));
@@ -356,14 +358,14 @@
     const row1 = mk('div', 'row1');
     const keys = mk('span', 'keys'); keys.append(mk('kbd', '', 'Esc'));
     row1.append(mk('span', 'title', 'Fill this field with'), keys);
-    head.append(row1, mk('div', 'field', /^Unlabelled/.test(label) ? 'Field without a name' : label));
+    head.append(row1, mk('div', 'field', (/^Unlabelled/.test(label) ? 'Field without a name' : label) + (rememberedHere ? ' · remembered on this site' : '')));
     const list = mk('ul');
     rules.forEach((r, i) => {
       const li = mk('li');
       li.setAttribute('role', 'option');
       const txt = mk('div', 'txt');
       txt.append(mk('div', 'name', (r.terms && r.terms[0]) || r.nameText), mk('div', 'val', String(r.value).replace(/\s+/g, ' ')));
-      li.append(mk('span', 'num', i < 9 ? String(i + 1) : '·'), txt, mk('span', 'tag', r.id === suggested ? 'Match' : ''));
+      li.append(mk('span', 'num', i < 9 ? String(i + 1) : '·'), txt, mk('span', 'tag', r.id === suggested ? (rememberedHere ? 'Saved' : 'Match') : ''));
       li.addEventListener('click', () => choose(i));
       li.addEventListener('mousemove', () => { if (active !== i) { active = i; paint(); } });
       list.appendChild(li);
@@ -416,7 +418,7 @@
       let msg = (out.status === 'unchanged' ? 'Already set to ' : 'Filled with ') + name + '.';
       if (remember && out.key && rule.id !== suggested) {
         DFA.storage.addFieldMapping(topHost, out.key, rule.id, out.label).catch(() => {});
-        msg += ' Remembered for next time.';
+        msg += ' Remembered: this field fills by itself from now on.';
       }
       showToast(msg);
     }
@@ -459,6 +461,156 @@
     place();
     if (state.observer) { try { state.observer.takeRecords(); } catch (e) { /* ignore */ } }
     return { ok: true };
+  }
+
+  /* ---------------- pinned panel (view mode "Pinned on page") ---------------- */
+  // A floating copy of the assistant drawn over the website itself, so clicking the page never hides it.
+  // Only the top frame draws it. Open/minimised/position live in storage, so every tab shows the same state.
+
+  const OVERLAY_CSS = `
+    .ov { position: fixed; z-index: 2147483646; width: 400px; display: flex; flex-direction: column; background: var(--card);
+      border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+      box-shadow: 0 1px 0 rgba(0,0,0,.05), 0 24px 56px -18px rgba(0,0,0,.42); animation: in .16s cubic-bezier(.2,.7,.2,1); }
+    .ov.dragging { user-select: none; box-shadow: 0 1px 0 rgba(0,0,0,.05), 0 32px 64px -18px rgba(0,0,0,.5); }
+    .ov.dragging iframe { pointer-events: none; }
+    .bar { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 10px; background: #16171a; color: #f3f3f0; cursor: grab; border-bottom: 1px solid rgba(255,255,255,.08); }
+    .bar:active { cursor: grabbing; }
+    .grip { width: 10px; height: 14px; flex: none; opacity: .55;
+      background-image: radial-gradient(currentColor 1.1px, transparent 1.3px); background-size: 5px 5px; }
+    .bar b { font-size: 12px; font-weight: 650; letter-spacing: .01em; flex: 1; }
+    .bar b i { font-style: normal; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ffd84d; margin-right: 7px; vertical-align: 1px; }
+    .ibtn { width: 26px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; opacity: .8; }
+    .ibtn:hover { opacity: 1; background: rgba(255,255,255,.14); }
+    .ibtn:focus-visible { outline: 2px solid var(--marker); outline-offset: 1px; }
+    .ibtn svg, .pill svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    iframe { display: block; width: 100%; flex: 1; border: 0; background: var(--card); color-scheme: normal; }
+    .pill { position: fixed; z-index: 2147483646; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 12px;
+      border: 1px solid rgba(255,255,255,.12); border-radius: 999px; background: #16171a; color: #f3f3f0; cursor: pointer;
+      font: 600 12.5px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; box-shadow: 0 12px 28px -10px rgba(0,0,0,.45);
+      animation: in .16s cubic-bezier(.2,.7,.2,1); transition: transform .12s cubic-bezier(.2,.7,.2,1); }
+    .pill:hover { transform: translateY(-2px); }
+    .pill:focus-visible { outline: 2px solid var(--marker); outline-offset: 2px; }
+    .pill i { width: 8px; height: 8px; border-radius: 50%; background: #ffd84d; }
+    @media (prefers-reduced-motion: reduce) { .ov, .pill { animation: none; transition: none; } }
+  `;
+
+  const ov = { state: null, el: null, saveTimer: null };
+  const OV_W = 400;
+
+  function isTopFrame() { try { return root.top === root; } catch (e) { return false; } }
+
+  function ovSave(patch) {
+    ov.state = Object.assign({}, ov.state || {}, patch);
+    clearTimeout(ov.saveTimer);
+    ov.saveTimer = setTimeout(() => {
+      try { root.chrome.storage.local.set({ [DFA.storage.KEYS.OVERLAY]: ov.state }); } catch (e) { /* context gone */ }
+    }, 120);
+  }
+
+  function svgIcon(d) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const s = root.document.createElementNS(ns, 'svg'); s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('aria-hidden', 'true');
+    const p = root.document.createElementNS(ns, 'path'); p.setAttribute('d', d); s.appendChild(p);
+    return s;
+  }
+
+  function ovRemove() { if (ov.el) { ov.el.remove(); ov.el = null; } }
+
+  function ovRender() {
+    if (!isTopFrame() || state.dead) return;
+    const s = ov.state || {};
+    const want = s.open ? (s.minimized ? 'pill' : 'panel') : '';
+    if (ov.el && ov.el.dataset.kind === want) { if (want === 'panel') ovPlace(); return; }
+    ovRemove();
+    if (!want) return;
+    const wrap = uiWrap();
+    if (!wrap.querySelector('style[data-ov]')) { const st = mk('style'); st.dataset.ov = '1'; st.textContent = OVERLAY_CSS; wrap.prepend(st); }
+
+    if (want === 'pill') {
+      const pill = mk('button', 'pill');
+      pill.type = 'button';
+      pill.dataset.kind = 'pill';
+      pill.title = 'Open Form Assistant';
+      pill.append(mk('i'), mk('span', '', 'Form Assistant'), svgIcon('M4 10l4-4 4 4'));
+      pill.addEventListener('click', () => { ovSave({ minimized: false }); ovRender(); });
+      wrap.appendChild(pill);
+      ov.el = pill;
+      return;
+    }
+
+    const box = mk('div', 'ov');
+    box.dataset.kind = 'panel';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Form Assistant');
+    const bar = mk('div', 'bar');
+    const title = mk('b'); title.append(mk('i'), root.document.createTextNode('Form Assistant'));
+    const min = mk('button', 'ibtn'); min.type = 'button'; min.title = 'Minimise'; min.setAttribute('aria-label', 'Minimise'); min.appendChild(svgIcon('M3.5 8.5h9'));
+    const close = mk('button', 'ibtn'); close.type = 'button'; close.title = 'Close (click the toolbar icon to bring it back)'; close.setAttribute('aria-label', 'Close'); close.appendChild(svgIcon('M4 4l8 8M12 4l-8 8'));
+    bar.append(mk('span', 'grip'), title, min, close);
+    const frame = mk('iframe');
+    frame.title = 'Form Assistant';
+    frame.src = root.chrome.runtime.getURL('popup.html?view=overlay');
+    frame.setAttribute('allow', 'clipboard-write');
+    box.append(bar, frame);
+    min.addEventListener('click', () => { ovSave({ minimized: true }); ovRender(); });
+    close.addEventListener('click', () => { ovSave({ open: false }); ovRender(); });
+
+    // drag by the title bar; position is kept as distance from the top-right corner so it survives window resizes
+    bar.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('.ibtn')) return;
+      e.preventDefault();
+      const r = box.getBoundingClientRect();
+      const dx = e.clientX - r.left, dy = e.clientY - r.top;
+      box.classList.add('dragging');
+      bar.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const vw = root.innerWidth, vh = root.innerHeight;
+        const left = Math.max(8, Math.min(ev.clientX - dx, vw - OV_W - 8));
+        const top = Math.max(8, Math.min(ev.clientY - dy, vh - 60));
+        box.style.left = left + 'px'; box.style.top = top + 'px';
+      };
+      const up = () => {
+        bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
+        box.classList.remove('dragging');
+        const rr = box.getBoundingClientRect();
+        ovSave({ right: Math.round(root.innerWidth - rr.right), top: Math.round(rr.top) });
+      };
+      bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+    });
+
+    wrap.appendChild(box);
+    ov.el = box;
+    ovPlace();
+    if (state.observer) { try { state.observer.takeRecords(); } catch (e) { /* ignore */ } }
+  }
+
+  function ovPlace() {
+    if (!ov.el || ov.el.dataset.kind !== 'panel') return;
+    const s = ov.state || {};
+    const vw = root.innerWidth, vh = root.innerHeight;
+    const h = Math.max(320, Math.min(720, vh - 32));
+    const right = Math.max(8, Math.min(s.right == null ? 16 : s.right, vw - OV_W - 8));
+    const top = Math.max(8, Math.min(s.top == null ? 16 : s.top, vh - Math.min(h, vh - 16) - 8));
+    ov.el.style.height = Math.min(h, vh - 16) + 'px';
+    ov.el.style.left = Math.max(8, vw - OV_W - right) + 'px';
+    ov.el.style.top = top + 'px';
+  }
+
+
+  async function initOverlay() {
+    if (!isTopFrame()) return;
+    try {
+      const K = DFA.storage.KEYS.OVERLAY;
+      const got = await root.chrome.storage.local.get(K);
+      ov.state = got[K] || null;
+      ovRender();
+      root.chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== 'local' || !changes[K] || state.dead) return;
+        ov.state = changes[K].newValue || null;
+        ovRender();
+      });
+      root.addEventListener('resize', ovPlace);
+    } catch (e) { /* storage unavailable */ }
   }
 
   function onMessage(msg, sender, sendResponse) {
@@ -529,6 +681,11 @@
         } catch (e) { /* context invalidated */ }
       });
       startObserver();
+      root.document.addEventListener('focusin', () => {
+        const a = deepActive(root.document);
+        if (a && a !== root.document.body && !(ui.host && a === ui.host)) state.lastField = a;
+      }, true);
+      initOverlay();
       try { root.chrome.runtime.onMessage.addListener(onMessage); } catch (e) { /* no messaging in this context */ }
       root.addEventListener('popstate', () => scheduleScan());
       root.addEventListener('hashchange', () => scheduleScan());

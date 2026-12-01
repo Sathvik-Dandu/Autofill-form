@@ -1,6 +1,6 @@
 /**
  * popup.js — the extension's workspace: create/edit/order/delete rules, toggle auto-fill, run bulk fill.
- * The same page runs as the toolbar popup, in the side panel (?view=panel) and as a floating window (?view=window).
+ * The same page runs as the toolbar popup, in the side panel (?view=panel) and as the panel pinned on the page (?view=overlay).
  * All rule changes are written to chrome.storage immediately. Bulk fill is executed by background.js.
  */
 (function () {
@@ -9,7 +9,7 @@
   const S = DFA.storage;
   const $ = (id) => document.getElementById(id);
   const VIEW = (function () {
-    try { const v = new URLSearchParams(location.search).get('view'); return v === 'panel' || v === 'window' ? v : 'popup'; } catch (e) { return 'popup'; }
+    try { const v = new URLSearchParams(location.search).get('view'); return v === 'panel' || v === 'overlay' ? v : 'popup'; } catch (e) { return 'popup'; }
   })();
   document.documentElement.dataset.view = VIEW;
 
@@ -57,14 +57,10 @@
   }
   const ruleName = (r) => (r.terms && r.terms.length ? r.terms : S.parseTerms(r.nameText))[0] || r.nameText;
 
-  /** The tab the user is working in. In the floating window "current window" is our own window, so look past it. */
+  /** The tab the user is working in. Pinned on a page, that is the page we sit on. */
   async function activeTab() {
-    if (VIEW === 'window' && chrome.windows && chrome.windows.getLastFocused) {
-      try {
-        const w = await chrome.windows.getLastFocused({ windowTypes: ['normal'] });
-        const [t] = await chrome.tabs.query({ active: true, windowId: w.id });
-        if (t) return t;
-      } catch (e) { /* fall through */ }
+    if (VIEW === 'overlay' && chrome.tabs.getCurrent) {
+      try { const t = await chrome.tabs.getCurrent(); if (t) return t; } catch (e) { /* fall through */ }
     }
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     return tab;
@@ -72,12 +68,20 @@
 
   /* ---------------- confirm dialog (replaces window.confirm) ---------------- */
 
-  function confirmDialog({ title, body, ok, preview }) {
+  const MARK = {
+    danger: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5',
+    info: 'M8 2.5 13.5 5v6L8 13.5 2.5 11V5L8 2.5ZM2.5 5 8 7.5 13.5 5M8 7.5v6',
+  };
+  function confirmDialog({ title, body, ok, preview, kind }) {
     const dlg = $('confirmDlg');
     if (!dlg || typeof dlg.showModal !== 'function') return Promise.resolve(window.confirm(title + '\n\n' + body));
     $('dlgTitle').textContent = title;
     $('dlgBody').textContent = body;
     $('dlgOk').textContent = ok || 'Delete';
+    const k = kind === 'info' ? 'info' : 'danger';
+    $('dlgOk').className = 'btn ' + (k === 'info' ? 'primary' : 'danger');
+    $('dlgMark').className = 'dlg-mark' + (k === 'info' ? ' info' : '');
+    $('dlgMark').querySelector('path').setAttribute('d', MARK[k]);
     const pv = $('dlgPreview');
     pv.textContent = '';
     pv.classList.toggle('hidden', !preview);
@@ -107,6 +111,7 @@
     } catch (e) { /* use defaults */ }
     keysInto($('fillAllKeys'), found['fill-all-open-tabs']);
     keysInto($('fillFieldKeys'), found['fill-focused-field']);
+    $('keyWarn').classList.toggle('hidden', !!found['fill-focused-field']);
     state.fieldShortcut = found['fill-focused-field'];
   }
 
@@ -129,12 +134,14 @@
         return;
       }
       if (mode === 'panel') { setStatus('Side panel is on. Click the toolbar icon to open it.', 'ok'); return; }
-      if (mode === 'window') {
-        await chrome.runtime.sendMessage({ type: 'DFA_OPEN_WINDOW' });
-        if (VIEW !== 'window') window.close();
+      if (mode === 'overlay') {
+        const tab = await activeTab();
+        const res = await chrome.runtime.sendMessage({ type: 'DFA_OVERLAY_SHOW', tabId: tab && tab.id });
+        if (res && res.ok) { if (VIEW === 'popup') window.close(); }
+        else setStatus('Pinned mode is on. It appears on regular websites; this tab does not allow it' + (res && res.error ? ' (' + res.error + ')' : '') + '.', 'warn');
         return;
       }
-      setStatus('From now on the toolbar icon opens a popup. You can close this ' + (VIEW === 'panel' ? 'panel.' : 'window.'), 'ok');
+      setStatus(mode === 'panel' ? 'Side panel is on.' : 'From now on the toolbar icon opens a popup.' + (VIEW === 'panel' ? ' You can close this panel.' : ''), 'ok');
     } catch (e) {
       setStatus('Could not switch: ' + String(e && e.message || e), 'err');
     }
@@ -189,6 +196,7 @@
   async function reloadRules() {
     state.rules = await S.getRules();
     renderRules();
+    if (typeof renderWorkspaces === 'function' && $('wsName')) renderWorkspaces();
   }
 
   async function moveRule(id, delta) {
@@ -348,6 +356,174 @@
     setStatus('Rule deleted.', 'ok');
   }
 
+  /* ---------------- workspaces ---------------- */
+
+  const ws = { list: [], activeId: null, open: false, formMode: null, renamingId: null };
+  const sigOf = (rules) => JSON.stringify((rules || []).map((r) => [r.nameText, r.value, r.scope, r.domain || '']));
+  const fmtDate = (t) => { try { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
+  const activeWs = () => ws.list.find((w) => w.id === ws.activeId) || null;
+  function isDirty() { const a = activeWs(); return !!a && sigOf(a.rules) !== sigOf(state.rules); }
+
+  async function reloadWorkspaces() {
+    ws.list = await S.getWorkspaces();
+    ws.activeId = await S.getActiveWorkspace();
+    renderWorkspaces();
+  }
+
+  function renderWorkspaces() {
+    const a = activeWs();
+    const name = $('wsName'), st = $('wsState');
+    name.textContent = a ? a.name : state.rules.length ? 'Not saved as a workspace' : 'No rules yet';
+    name.classList.toggle('none', !a);
+    name.title = a ? a.name : '';
+    st.className = 'ws-state';
+    st.textContent = '';
+    if (a) { const d = isDirty(); st.classList.add(d ? 'dirty' : 'saved'); st.textContent = d ? 'Unsaved changes' : 'Saved'; }
+    $('wsSave').disabled = !state.rules.length || (!!a && !isDirty());
+    $('wsSaveAs').disabled = !state.rules.length;
+    $('wsSave').title = a ? 'Save the current rules into "' + a.name + '"' : 'Save the current rules as a workspace';
+    $('wsCount').textContent = String(ws.list.length);
+    $('wsToggle').setAttribute('aria-expanded', String(ws.open));
+    $('wsBody').classList.toggle('hidden', !ws.open);
+    $('wsEmpty').classList.toggle('hidden', ws.list.length > 0);
+
+    const ul = $('wsList');
+    ul.textContent = '';
+    ws.list.slice().sort((x, y) => (y.updatedAt || 0) - (x.updatedAt || 0)).forEach((w) => {
+      const li = mk('li', 'ws-item' + (w.id === ws.activeId ? ' active' : '') + (w.id === ws.renamingId ? ' renaming' : ''));
+      li.dataset.id = w.id;
+      const n = (w.rules || []).length;
+      const nm = mk('span', 'ws-item-name', w.name); nm.title = w.name;
+      const meta = mk('span', 'ws-item-meta', n + ' rule' + (n === 1 ? '' : 's') + ' · ' + fmtDate(w.updatedAt));
+      const acts = mk('span', 'ws-item-actions');
+      const btn = (act, text, cls) => { const b = mk('button', 'link' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.dataset.wsAct = act; b.setAttribute('aria-label', text + ' ' + w.name); return b; };
+      acts.append(btn('load', w.id === ws.activeId ? 'Reload' : 'Load', 'fill'), btn('export', 'Export'), btn('rename', 'Rename'), btn('delete', 'Delete', 'danger'));
+      li.append(nm, meta);
+      if (w.id === ws.renamingId) {
+        const f = mk('form', 'ws-rename');
+        const inp = mk('input'); inp.type = 'text'; inp.value = w.name; inp.maxLength = 60; inp.setAttribute('aria-label', 'New name');
+        const ok = mk('button', 'btn small primary-sm', 'Rename'); ok.type = 'submit';
+        const no = mk('button', 'btn small', 'Cancel'); no.type = 'button'; no.dataset.wsAct = 'rename-cancel';
+        f.append(inp, ok, no);
+        f.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try { await S.renameWorkspace(w.id, inp.value); ws.renamingId = null; await reloadWorkspaces(); setStatus('Workspace renamed.', 'ok'); }
+          catch (err) { setStatus(String(err && err.message || err), 'err'); }
+        });
+        li.append(f);
+        setTimeout(() => { inp.focus(); inp.select(); }, 0);
+      } else li.append(acts);
+      ul.appendChild(li);
+    });
+  }
+
+  function openWsForm(mode) {
+    ws.formMode = mode;
+    $('wsForm').classList.remove('hidden');
+    const a = activeWs();
+    $('wsInput').value = mode === 'saveas' && a ? a.name + ' copy' : '';
+    $('wsInput').focus();
+    $('wsInput').select();
+  }
+  function closeWsForm() { ws.formMode = null; $('wsForm').classList.add('hidden'); }
+
+  async function saveWorkspaceAs(name) {
+    try {
+      const n = String(name || '').trim();
+      const existing = ws.list.find((w) => w.name.toLowerCase() === n.toLowerCase());
+      if (existing && existing.id !== ws.activeId) {
+        const yes = await confirmDialog({ kind: 'info', title: 'Replace "' + existing.name + '"?', body: 'A workspace with this name already exists. Its rules will be replaced with the current ones.', ok: 'Replace' });
+        if (!yes) return;
+      }
+      const res = await S.saveWorkspace(n);
+      closeWsForm();
+      await reloadWorkspaces();
+      setStatus('Saved ' + state.rules.length + ' rule' + (state.rules.length === 1 ? '' : 's') + ' as "' + res.workspace.name + '".', 'ok');
+    } catch (e) { setStatus(String(e && e.message || e), 'err'); }
+  }
+
+  async function loadWorkspaceById(id) {
+    const w = ws.list.find((x) => x.id === id);
+    if (!w) return;
+    const cur = state.rules.length;
+    const unsaved = cur && (!activeWs() || isDirty());
+    if (cur) {
+      const yes = await confirmDialog({
+        kind: 'info',
+        title: 'Load "' + w.name + '"?',
+        body: 'Your current ' + cur + ' rule' + (cur === 1 ? ' is' : 's are') + ' replaced by its ' + (w.rules || []).length + '.' +
+          (unsaved ? ' The current rules are not saved in any workspace, so save them first if you want them back later.' : ''),
+        ok: 'Load workspace',
+      });
+      if (!yes) return;
+    }
+    try {
+      const res = await S.loadWorkspace(id);
+      if (state.editingId) resetEditor(true);
+      await reloadRules();
+      await reloadWorkspaces();
+      refreshForgetButton();
+      setStatus('Loaded "' + res.workspace.name + '": ' + res.count + ' rule' + (res.count === 1 ? '' : 's') + '. Press Fill / replace to apply them to open tabs.', 'ok');
+    } catch (e) { setStatus(String(e && e.message || e), 'err'); }
+  }
+
+  function downloadJson(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = mk('a'); a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  function exportWorkspace(id) {
+    const w = ws.list.find((x) => x.id === id);
+    if (!w) return;
+    const slug = w.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace';
+    downloadJson(slug + '.form-workspace.json', S.workspaceToFile(w));
+    setStatus('Exported "' + w.name + '". Import that file in any Chrome profile to get the same rules.', 'ok');
+  }
+
+  async function importFile(file) {
+    if (!file) return;
+    try {
+      if (file.size > 2 * 1024 * 1024) throw new Error('That file is too large to be a workspace.');
+      const parsed = S.parseWorkspaceFile(await file.text());
+      const w = await S.importWorkspace(parsed);
+      ws.open = true;
+      await reloadWorkspaces();
+      setStatus('Imported "' + w.name + '" with ' + w.rules.length + ' rule' + (w.rules.length === 1 ? '' : 's') + '. Press Load to use it.', 'ok');
+    } catch (e) { setStatus('Import failed: ' + String(e && e.message || e), 'err'); }
+    finally { $('wsFile').value = ''; }
+  }
+
+  function wireWorkspaces() {
+    $('wsToggle').addEventListener('click', () => { ws.open = !ws.open; renderWorkspaces(); });
+    $('wsSave').addEventListener('click', () => { const a = activeWs(); if (a) saveWorkspaceAs(a.name); else openWsForm('save'); });
+    $('wsSaveAs').addEventListener('click', () => openWsForm('saveas'));
+    $('wsForm').addEventListener('submit', (e) => { e.preventDefault(); saveWorkspaceAs($('wsInput').value); });
+    $('wsFormCancel').addEventListener('click', closeWsForm);
+    $('wsInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeWsForm(); } });
+    $('wsImport').addEventListener('click', () => $('wsFile').click());
+    $('wsFile').addEventListener('change', () => importFile($('wsFile').files && $('wsFile').files[0]));
+    $('wsList').addEventListener('click', async (e) => {
+      const b = e.target.closest('button[data-ws-act]');
+      const li = e.target.closest('li.ws-item');
+      if (!b || !li) return;
+      const id = li.dataset.id, act = b.dataset.wsAct;
+      if (act === 'load') loadWorkspaceById(id);
+      else if (act === 'export') exportWorkspace(id);
+      else if (act === 'rename') { ws.renamingId = id; renderWorkspaces(); }
+      else if (act === 'rename-cancel') { ws.renamingId = null; renderWorkspaces(); }
+      else if (act === 'delete') {
+        const w = ws.list.find((x) => x.id === id);
+        const yes = await confirmDialog({ title: 'Delete workspace "' + w.name + '"?', body: 'Only the saved copy is removed. The rules you are using now stay as they are.', ok: 'Delete workspace' });
+        if (!yes) return;
+        await S.deleteWorkspace(id);
+        await reloadWorkspaces();
+        setStatus('Workspace deleted.', 'ok');
+      }
+    });
+  }
+
   /* ---------------- bulk fill ---------------- */
 
   function renderProgress(p) {
@@ -459,7 +635,31 @@
       $('forgetFields').textContent = 'Forget ' + n + ' remembered field' + (n === 1 ? '' : 's');
       $('forgetFields').classList.toggle('hidden', n === 0);
       state.rememberedCount = n;
+      renderRemembered(map);
     } catch (e) { /* ignore */ }
+  }
+
+  /** Fields you assigned by hand on the current site: what they fill with, and a way to forget one. */
+  function renderRemembered(map) {
+    const host = state.activeDomain;
+    const list = host ? S.mapForHosts(map, [host]) : [];
+    const ul = $('memList');
+    ul.textContent = '';
+    $('memWrap').classList.toggle('hidden', !list.length);
+    if (!list.length) return;
+    $('memHead').textContent = 'Remembered on ' + host + ' (' + list.length + ')';
+    list.slice().reverse().forEach((m) => {
+      const r = state.rules.find((x) => x.id === m.ruleId);
+      const li = mk('li');
+      const txt = mk('span', 'mem-txt');
+      txt.append(mk('b', '', m.label && !/^Unlabelled/.test(m.label) ? m.label : 'Field without a name'), mk('span', 'mem-arrow', '→'), document.createTextNode(r ? ruleName(r) : 'deleted rule'));
+      txt.title = txt.textContent;
+      const b = mk('button', 'link danger', 'Forget'); b.type = 'button';
+      b.setAttribute('aria-label', 'Forget this remembered field');
+      b.addEventListener('click', async () => { await S.removeFieldMapping(host, m.key); refreshForgetButton(); setStatus('Forgot that field. It will not fill by itself any more.', 'ok'); });
+      li.append(txt, b);
+      ul.appendChild(li);
+    });
   }
 
   /* ---------------- diagnostics ---------------- */
@@ -541,6 +741,7 @@
       const tab = await activeTab();
       state.activeDomain = tab && /^https?:/i.test(tab.url || '') ? S.normalizeDomain(new URL(tab.url).hostname) : '';
       if (tab && tab.windowId != null) state.windowId = tab.windowId;
+      if (typeof refreshForgetButton === 'function' && $('memList')) refreshForgetButton();
     } catch (e) { /* ignore */ }
   }
 
@@ -559,6 +760,8 @@
     paintView(settings.viewMode || 'popup');
     await showShortcuts();
     await reloadRules();
+    wireWorkspaces();
+    await reloadWorkspaces();
     showTabCount();
 
     const draft = await S.getDraft().catch(() => null);
@@ -592,6 +795,7 @@
     });
     refreshForgetButton();
     $('diagnose').addEventListener('click', diagnose);
+    $('setKeys').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }));
     $('closeDiag').addEventListener('click', () => $('diag').classList.add('hidden'));
     $('diagView').addEventListener('click', (e) => {
       const add = e.target.closest('button.dg-add');
@@ -639,15 +843,16 @@
       if (area !== 'local') return;
       if (changes[S.KEYS.RULES]) reloadRules();
       if (changes[S.KEYS.FIELDMAP]) refreshForgetButton();
+      if (changes[S.KEYS.WORKSPACES] || changes[S.KEYS.ACTIVE_WS]) reloadWorkspaces();
       if (changes[S.KEYS.SETTINGS]) {
         const s = Object.assign({}, S.DEFAULT_SETTINGS, changes[S.KEYS.SETTINGS].newValue || {});
-        paintView(s.viewMode);
+        paintView(s.viewMode === 'window' ? 'overlay' : s.viewMode);
         el.autoToggle.checked = !!s.autoFill;
         $('rememberField').checked = s.rememberField !== false;
       }
     });
 
-    // The side panel and the window stay open while you switch tabs: keep "One site" pointing at the right site.
+    // The side panel and the pinned panel stay open while you switch tabs: keep "One site" pointing at the right site.
     if (VIEW !== 'popup' && chrome.tabs.onActivated) {
       chrome.tabs.onActivated.addListener(detectActiveDomain);
       chrome.tabs.onUpdated.addListener((id, info) => { if (info.url) detectActiveDomain(); });

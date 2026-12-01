@@ -1,6 +1,6 @@
 ## Automated tests (jsdom + simulated chrome.* APIs)
 
-**84 passed, 0 failed, 84 total**
+**88 passed, 0 failed, 88 total**
 
 ### Unit – matching & helpers
 
@@ -125,3 +125,7 @@
 | P08 | Popup: rules keep their order; editing never moves a rule; move up/down and moveRule reorder | ✅ PASS |
 | P09 | Popup: Diagnose "Add rule" puts the missing field name into the editor and focuses the value box | ✅ PASS |
 | P10 | Shortcut picker: lists rules in order, suggests the match, number key fills the focused field and remembers it | ✅ PASS |
+| W01 | Workspaces: save keeps order and remembered fields; load replaces rules; same name overwrites | ✅ PASS |
+| W02 | Workspaces: export file -> import (another profile) gives the same rules, order and remembered fields; bad files rejected | ✅ PASS |
+| W03 | Popup: Save as workspace, state shows Saved / Unsaved changes, Load from the list | ✅ PASS |
+| O01 | Pinned panel: opens over the page from storage, minimises to a pill, and Fill field still targets the last page field | ✅ PASS |

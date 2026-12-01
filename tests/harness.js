@@ -37,7 +37,7 @@ function chromeFor(store, extra) {
     },
   };
   return Object.assign({
-    runtime: { id: 'test-ext', onMessage: { addListener() {} }, sendMessage: async () => undefined },
+    runtime: { id: 'test-ext', onMessage: { addListener() {} }, sendMessage: async () => undefined, getURL: (p) => 'chrome-extension://test-ext/' + p },
     storage: { local, onChanged: { addListener(fn) { store.listeners.add(fn); }, removeListener(fn) { store.listeners.delete(fn); } } },
   }, extra || {});
 }

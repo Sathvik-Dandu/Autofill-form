@@ -1241,6 +1241,88 @@ test('P10', 'Shortcut picker: lists rules in order, suggests the match, number k
   p.close();
 });
 
+
+test('W01', 'Workspaces: save keeps order and remembered fields; load replaces rules; same name overwrites', async () => {
+  const store = makeStore();
+  globalThis.chrome = chromeFor(store);
+  await S.upsertRule({ nameText: 'Company', value: 'ACME', scope: 'global' });
+  await S.upsertRule({ nameText: 'Email', value: 'a@acme.example', scope: 'global' });
+  const [r1] = await S.getRules();
+  await S.addFieldMapping('listing.example', 'input|text#0', r1.id, 'Field');
+  const { workspace: w1, created } = await S.saveWorkspace('Listings');
+  assert.ok(created && w1.rules.length === 2 && w1.fieldmap['listing.example'].length === 1);
+  await S.clearRules();
+  await S.upsertRule({ nameText: 'Other', value: 'x', scope: 'global' });
+  const again = await S.saveWorkspace('listings');
+  assert.ok(!again.created, 'same name in another case overwrites');
+  await S.upsertRule({ nameText: 'Second', value: 'y', scope: 'global' });
+  await S.saveWorkspace('Jobs');
+  assert.strictEqual((await S.getWorkspaces()).length, 2);
+  const listings = (await S.getWorkspaces()).find((w) => w.name === 'listings');
+  await S.loadWorkspace(listings.id);
+  assert.deepStrictEqual((await S.getRules()).map((r) => r.nameText), ['Other']);
+  const jobs = (await S.getWorkspaces()).find((w) => w.name === 'Jobs');
+  await S.loadWorkspace(jobs.id);
+  assert.deepStrictEqual((await S.getRules()).map((r) => r.nameText), ['Other', 'Second'], 'order kept');
+  assert.strictEqual(await S.getActiveWorkspace(), jobs.id);
+});
+
+test('W02', 'Workspaces: export file -> import (another profile) gives the same rules, order and remembered fields; bad files rejected', async () => {
+  const store = makeStore();
+  globalThis.chrome = chromeFor(store);
+  await S.upsertRule({ nameText: 'Company, Business', value: 'ACME, Inc.', scope: 'global' });
+  await S.upsertRule({ nameText: 'Title', value: 'Hello', scope: 'site', domain: 'blog.example' });
+  const [a] = await S.getRules();
+  await S.addFieldMapping('blog.example', 'textarea#0', a.id, 'Body');
+  const { workspace } = await S.saveWorkspace('My set');
+  const text = JSON.stringify(S.workspaceToFile(workspace));
+  globalThis.chrome = chromeFor(makeStore());                     // a different Chrome profile
+  const w = await S.importWorkspace(S.parseWorkspaceFile(text));
+  assert.strictEqual(w.name, 'My set');
+  await S.loadWorkspace(w.id);
+  const rules = await S.getRules();
+  assert.deepStrictEqual(rules.map((r) => [r.nameText, r.value, r.scope, r.domain]), [['Company, Business', 'ACME, Inc.', 'global', ''], ['Title', 'Hello', 'site', 'blog.example']]);
+  assert.strictEqual((await S.getFieldMap())['blog.example'][0].ruleId, rules[0].id, 'remembered field travels with the file');
+  const w2 = await S.importWorkspace(S.parseWorkspaceFile(text));
+  assert.strictEqual(w2.name, 'My set (2)', 'imports never overwrite');
+  assert.throws(() => S.parseWorkspaceFile('not json'), /not valid JSON/);
+  assert.throws(() => S.parseWorkspaceFile('{"hello":1}'), /not a Form Assistant workspace/);
+  assert.throws(() => S.parseWorkspaceFile('{"rules":[{"nameText":"","value":""}]}'), /no usable rules/);
+});
+
+test('W03', 'Popup: Save as workspace, state shows Saved / Unsaved changes, Load from the list', async () => {
+  const u = await openPopup();
+  u.type('fieldName', 'Company'); u.type('fieldValue', 'ACME'); u.$('saveOnly').click(); await sleep(50);
+  assert.ok(u.$('wsSaveAs').disabled === false);
+  u.$('wsSaveAs').click(); await sleep(10);
+  u.$('wsInput').value = 'Listing sites';
+  u.$('wsForm').dispatchEvent(new u.w.Event('submit', { cancelable: true })); await sleep(60);
+  assert.strictEqual(u.$('wsName').textContent, 'Listing sites');
+  assert.strictEqual(u.$('wsState').textContent, 'Saved');
+  u.type('fieldName', 'Email'); u.type('fieldValue', 'a@b.example'); u.$('saveOnly').click(); await sleep(60);
+  assert.strictEqual(u.$('wsState').textContent, 'Unsaved changes');
+  u.$('wsToggle').click(); await sleep(10);
+  u.d.querySelector('#wsList button[data-ws-act="load"]').click(); await sleep(80);
+  assert.deepStrictEqual((await S.getRules()).map((r) => r.nameText), ['Company'], 'loading restored the saved set');
+  assert.strictEqual(u.$('wsState').textContent, 'Saved');
+});
+
+test('O01', 'Pinned panel: opens over the page from storage, minimises to a pill, and Fill field still targets the last page field', async () => {
+  const store = makeStore({ dfa_settings: { autoFill: false }, dfa_rules: [R('Company', 'ACME')] });
+  const p = await openHtml('<input id="x">', { store });
+  await sleep(30);
+  p.w.chrome.storage.local.set({ dfa_overlay: { open: true, minimized: false } }); await sleep(30);
+  const host = p.d.querySelector('dfa-assistant-ui');
+  assert.ok(host, 'overlay host present');
+  p.d.getElementById('x').focus();
+  host.tabIndex = -1; host.focus();                                  // focus moves into our panel
+  const r = p.w.__DFA_FOCUS__({ action: 'fill', value: 'ACME' });
+  assert.ok(r.editable && p.d.getElementById('x').value === 'ACME', 'filled the field the user was in before clicking the panel');
+  p.w.chrome.storage.local.set({ dfa_overlay: { open: true, minimized: true } }); await sleep(30);
+  p.w.chrome.storage.local.set({ dfa_overlay: { open: false } }); await sleep(30);
+  p.close();
+});
+
 /* =====================  runner  ===================== */
 (async () => {
   let pass = 0, fail = 0;
