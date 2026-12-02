@@ -57,43 +57,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     showOverlay(msg.tabId).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
     return true;
   }
-  if (msg.type === 'DFA_EXPORT') {
-    exportFile(msg.filename, msg.data).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
-    return true;
-  }
-  if (msg.type === 'DFA_SHOW_DOWNLOAD') {
-    try { chrome.downloads.show(msg.id); sendResponse({ ok: true }); } catch (e) { sendResponse({ ok: false }); }
-    return false;
-  }
   if (msg.type === 'DFA_JOB_STATUS') {
     sendResponse({ running: !!currentJob });
     return false;
   }
   return false;
 });
-
-/* ---------------- workspace files ---------------- */
-
-/**
- * Write a workspace file straight into the Downloads folder (no Save dialog, which would close the popup)
- * and return its download id so the assistant can offer "Show in folder".
- */
-async function exportFile(filename, data) {
-  const json = JSON.stringify(data, null, 2) + '\n';
-  const b64 = btoa(unescape(encodeURIComponent(json)));
-  const id = await chrome.downloads.download({ url: 'data:application/json;base64,' + b64, filename, saveAs: false, conflictAction: 'uniquify' });
-  const item = await new Promise((resolve) => {
-    let tries = 0;
-    const poll = async () => {
-      const [d] = await chrome.downloads.search({ id });
-      if (d && (d.state === 'complete' || d.state === 'interrupted' || tries++ > 40)) resolve(d);
-      else setTimeout(poll, 100);
-    };
-    poll();
-  });
-  if (!item || item.state !== 'complete') return { ok: false, error: (item && item.error) || 'The download did not finish.' };
-  return { ok: true, id, path: item.filename };
-}
 
 /* ---------------- keyboard shortcuts ---------------- */
 

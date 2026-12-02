@@ -343,3 +343,9 @@ html[data-view="overlay"] .logo { width: 22px; height: 22px; }
 .status-act { margin-left: 6px; flex: none; }
 #wsCard.drop { border-color: var(--ink); border-style: dashed; background: color-mix(in srgb, var(--marker) 14%, var(--card)); }
 #wsCard.flash-ws { animation: flash 1.4s var(--ease); }
+
+.ws-paste { margin-top: 10px; }
+.ws-paste label { margin-top: 0; }
+.ws-paste textarea { font: 11.5px/1.4 var(--mono); min-height: 72px; }
+.ws-paste-actions { display: flex; gap: 6px; margin-top: 6px; }
+.ws-item-actions { flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; }

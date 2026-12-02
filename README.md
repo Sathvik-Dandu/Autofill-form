@@ -13,7 +13,7 @@ It never submits anything and never opens or reloads a page.
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-16171a?style=flat-square)
 ![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-16171a?style=flat-square)
 ![No dependencies](https://img.shields.io/badge/runtime_deps-0-16171a?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-89_passing-2f7d4f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-90_passing-2f7d4f?style=flat-square)
 
 </div>
 
@@ -91,14 +91,16 @@ A workspace is a named copy of your rules, in their order, plus the unnamed fiel
 - The badge next to the name tells you whether the rules you are using now are **Saved** or have **Unsaved changes**.
 - **Load** swaps your current rules for the workspace's. If the current rules aren't saved anywhere, the dialog says so before anything is replaced.
 - **Save** keeps a workspace inside the current browser profile only. To use it somewhere else, export it.
-- **Export** writes `Downloads/Form Assistant/<name>.form-workspace.json` and offers **Show in folder**.
-- **Import file** reads one of those files. Importing never overwrites: a name that already exists gets "(2)". From the toolbar popup it opens a full tab first, because Chrome closes popups when a file dialog opens. You can also drop the file onto the Workspace card.
+- **Export** writes `Downloads/Form Assistant/<name>.form-workspace.json` and offers **Show in folder**. If Chrome is set to *Ask where to save each file*, it shows a Save dialog: pick a folder you'll find again.
+- **Copy** puts the workspace on the clipboard instead, so no file is involved at all.
+- **Import file** reads an exported file, and **Paste text** imports a copied one. Importing never overwrites: a name that already exists gets "(2)". You can also drop the file onto the Workspace card.
+- From the toolbar popup, Export and Import file open in a full tab first. Chrome closes a popup as soon as a file or Save dialog opens, which used to cancel the export.
 
 #### Moving a workspace to another profile or to Brave
 
-1. In the profile that has it: **All workspaces** → **Export** next to the workspace.
+1. In the profile that has it: **All workspaces** → **Export** (or **Copy**) next to the workspace.
 2. In the other profile or browser, install the extension (see [Install](#install); Brave uses `brave://extensions`).
-3. Open the assistant → **All workspaces** → **Import file** → pick the file from `Downloads/Form Assistant` → **Load**.
+3. Open the assistant → **All workspaces** → **Import file** and pick the file (or **Paste text** and paste) → **Load**.
 
 The file is plain JSON, so you can read it, keep it in a backup folder, or edit a value by hand.
 
@@ -195,7 +197,7 @@ Passwords, card numbers, CVV, OTP and other payment or security fields, file inp
 ## Privacy
 
 Rules and workspaces live in `chrome.storage.local` on your machine, and exported workspace files go wherever you save them. Nothing is sent anywhere: the extension has no server and makes no network requests.
-It asks for `tabs`, `scripting` and access to http/https pages because filling forms in your open tabs needs them; `sidePanel` powers the docked view; `downloads` writes exported workspace files to your Downloads folder. The pinned panel is the extension's own page shown in a frame, so the website cannot read it.
+It asks for `tabs`, `scripting` and access to http/https pages because filling forms in your open tabs needs them; `sidePanel` powers the docked view; `downloads` saves exported workspace files. The pinned panel is the extension's own page shown in a frame, so the website cannot read it.
 
 ## Project layout
 
@@ -218,7 +220,7 @@ It asks for `tabs`, `scripting` and access to http/https pages because filling f
 
 ```bash
 npm install
-npm test            # 89 tests in jsdom, no browser needed
+npm test            # 90 tests in jsdom, no browser needed
 npm run test:e2e    # real Chrome; set CHROME_PATH to Chrome for Testing or Chromium
 npm run serve       # test pages at http://localhost:8765/pages/index.html
 ```

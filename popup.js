@@ -12,7 +12,9 @@
     try { const v = new URLSearchParams(location.search).get('view'); return v === 'panel' || v === 'overlay' || v === 'tab' ? v : 'popup'; } catch (e) { return 'popup'; }
   })();
   document.documentElement.dataset.view = VIEW === 'tab' ? 'panel' : VIEW;   // a full tab uses the roomy panel layout
-  const WANTS_IMPORT = (function () { try { return new URLSearchParams(location.search).get('import') === '1'; } catch (e) { return false; } })();
+  const QS = (function () { try { return new URLSearchParams(location.search); } catch (e) { return new Map(); } })();
+  const WANTS_IMPORT = QS.get('import') === '1';
+  const WANTS_EXPORT = QS.get('export') || '';
 
   const el = {
     autoToggle: $('autoToggle'), editorTitle: $('editorTitle'), cancelEdit: $('cancelEdit'),
@@ -398,7 +400,7 @@
       const meta = mk('span', 'ws-item-meta', n + ' rule' + (n === 1 ? '' : 's') + ' · ' + fmtDate(w.updatedAt));
       const acts = mk('span', 'ws-item-actions');
       const btn = (act, text, cls) => { const b = mk('button', 'link' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.dataset.wsAct = act; b.setAttribute('aria-label', text + ' ' + w.name); return b; };
-      acts.append(btn('load', w.id === ws.activeId ? 'Reload' : 'Load', 'fill'), btn('export', 'Export'), btn('rename', 'Rename'), btn('delete', 'Delete', 'danger'));
+      acts.append(btn('load', w.id === ws.activeId ? 'Reload' : 'Load', 'fill'), btn('export', 'Export'), btn('copy', 'Copy'), btn('rename', 'Rename'), btn('delete', 'Delete', 'danger'));
       li.append(nm, meta);
       if (w.id === ws.renamingId) {
         const f = mk('form', 'ws-rename');
@@ -476,18 +478,97 @@
     b.addEventListener('click', fn);
     el.statusLine.appendChild(b);
   }
+  const slugOf = (w) => w.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace';
+  const fileText = (w) => JSON.stringify(S.workspaceToFile(w), null, 2) + '\n';
+
+  /** Wait for a download to finish (the user may be sitting in Chrome's Save dialog), up to 3 minutes. */
+  function waitForDownload(id) {
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const tick = async () => {
+        let d = null;
+        try { [d] = await chrome.downloads.search({ id }); } catch (e) { /* ignore */ }
+        if (!d || d.state !== 'in_progress' || Date.now() - started > 180000) resolve(d);
+        else setTimeout(tick, 250);
+      };
+      tick();
+    });
+  }
+
+  function saveWithAnchor(filename, text) {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = mk('a'); a.href = url; a.download = filename.split('/').pop();
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  /**
+   * Export a workspace to a file. The popup hands this to a full tab first: Chrome may show a Save dialog
+   * (when "Ask where to save each file" is on) and a dialog closes the popup, which cancelled the export.
+   */
   async function exportWorkspace(id) {
     const w = ws.list.find((x) => x.id === id);
     if (!w) return;
-    const slug = w.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace';
-    const filename = EXPORT_FOLDER + '/' + slug + '.form-workspace.json';
+    if (VIEW === 'popup') {
+      chrome.tabs.create({ url: chrome.runtime.getURL('popup.html?view=tab&export=' + encodeURIComponent(id)) });
+      window.close();
+      return;
+    }
+    const filename = EXPORT_FOLDER + '/' + slugOf(w) + '.form-workspace.json';
+    const text = fileText(w);
+    if (!chrome.downloads || !chrome.downloads.download) {
+      saveWithAnchor(filename, text);
+      setStatus('Saved "' + w.name + '" as ' + filename.split('/').pop() + ' in your Downloads folder.', 'ok');
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
     try {
-      const res = await chrome.runtime.sendMessage({ type: 'DFA_EXPORT', filename, data: S.workspaceToFile(w) });
-      if (!res || !res.ok) throw new Error((res && res.error) || 'The background worker did not respond. Reload the extension and try again.');
-      const shown = String(res.path || filename).split(/[\\/]/).slice(-2).join(' › ');
-      statusWithAction('Exported "' + w.name + '" to Downloads › ' + shown + '. In the other profile, use Import file and pick it.', 'ok',
-        'Show in folder', () => chrome.runtime.sendMessage({ type: 'DFA_SHOW_DOWNLOAD', id: res.id }));
-    } catch (e) { setStatus('Export failed: ' + String(e && e.message || e), 'err'); }
+      setStatus('Saving "' + w.name + '"… If Chrome asks where to save, pick a folder you will find again.');
+      const dlId = await chrome.downloads.download({ url, filename, conflictAction: 'uniquify' });
+      const d = await waitForDownload(dlId);
+      if (d && d.state === 'complete') {
+        const shown = String(d.filename || filename).split(/[\\/]/).slice(-2).join(' › ');
+        statusWithAction('Exported "' + w.name + '" to ' + shown + '. In the other profile: All workspaces › Import file.', 'ok',
+          'Show in folder', () => { try { chrome.downloads.show(dlId); } catch (e) { /* ignore */ } });
+      } else if (d && d.error === 'USER_CANCELED') {
+        setStatus('Export cancelled. You can also use Copy and paste the workspace into the other profile.', 'warn');
+      } else {
+        throw new Error((d && d.error) || 'the download did not finish');
+      }
+    } catch (e) {
+      statusWithAction('Export failed (' + String(e && e.message || e) + '). Use Copy instead, then Paste text in the other profile.', 'err',
+        'Copy now', () => copyWorkspace(id));
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+  }
+
+  /** No file needed: the workspace goes to the clipboard and is pasted into the other profile. */
+  async function copyWorkspace(id) {
+    const w = ws.list.find((x) => x.id === id);
+    if (!w) return;
+    try {
+      await navigator.clipboard.writeText(fileText(w));
+      setStatus('Copied "' + w.name + '". In the other profile: All workspaces › Paste text, then paste.', 'ok');
+    } catch (e) {
+      setStatus('Could not copy to the clipboard: ' + String(e && e.message || e), 'err');
+    }
+  }
+
+  function openPaste() {
+    $('wsPasteForm').classList.remove('hidden');
+    $('wsPasteText').value = '';
+    $('wsPasteText').focus();
+  }
+  async function importPasted() {
+    try {
+      const parsed = S.parseWorkspaceFile($('wsPasteText').value);
+      const w = await S.importWorkspace(parsed);
+      $('wsPasteForm').classList.add('hidden');
+      ws.open = true;
+      await reloadWorkspaces();
+      setStatus('Imported "' + w.name + '" with ' + w.rules.length + ' rule' + (w.rules.length === 1 ? '' : 's') + '. Press Load to use it.', 'ok');
+    } catch (e) { setStatus('Paste failed: ' + String(e && e.message || e), 'err'); }
   }
 
   /** Chrome closes the popup as soon as a file dialog opens, so importing happens in a full tab instead. */
@@ -521,6 +602,9 @@
     $('wsFormCancel').addEventListener('click', closeWsForm);
     $('wsInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeWsForm(); } });
     $('wsImport').addEventListener('click', startImport);
+    $('wsPaste').addEventListener('click', openPaste);
+    $('wsPasteForm').addEventListener('submit', (e) => { e.preventDefault(); importPasted(); });
+    $('wsPasteCancel').addEventListener('click', () => $('wsPasteForm').classList.add('hidden'));
     // dropping a workspace file anywhere on the workspace card imports it too
     const card = $('wsCard');
     card.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); card.classList.add('drop'); } });
@@ -534,6 +618,7 @@
       const id = li.dataset.id, act = b.dataset.wsAct;
       if (act === 'load') loadWorkspaceById(id);
       else if (act === 'export') exportWorkspace(id);
+      else if (act === 'copy') copyWorkspace(id);
       else if (act === 'rename') { ws.renamingId = id; renderWorkspaces(); }
       else if (act === 'rename-cancel') { ws.renamingId = null; renderWorkspaces(); }
       else if (act === 'delete') {
@@ -785,6 +870,11 @@
     await reloadRules();
     wireWorkspaces();
     await reloadWorkspaces();
+    if (WANTS_EXPORT) {
+      ws.open = true; renderWorkspaces();
+      $('wsCard').scrollIntoView({ block: 'start' });
+      exportWorkspace(WANTS_EXPORT);
+    }
     if (WANTS_IMPORT) {
       ws.open = true; renderWorkspaces();
       $('wsCard').scrollIntoView({ block: 'start' });

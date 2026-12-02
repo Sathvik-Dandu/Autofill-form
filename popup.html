@@ -142,9 +142,18 @@
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>
             Import file
           </button>
-          <span class="hint">Save keeps a workspace in this profile. Export writes a file to Downloads › Form Assistant that any Chrome or Brave profile can import.</span>
+          <button id="wsPaste" class="btn small" type="button">Paste text</button>
+          <span class="hint">Save keeps a workspace in this profile only. To use it in another Chrome or Brave profile, Export a file (or Copy) here and Import (or Paste) there.</span>
           <input id="wsFile" type="file" accept=".json,application/json" class="hidden">
         </div>
+        <form id="wsPasteForm" class="ws-paste hidden" autocomplete="off">
+          <label for="wsPasteText">Paste the copied workspace</label>
+          <textarea id="wsPasteText" rows="4" spellcheck="false" placeholder='{ "format": "dynamic-form-assistant/workspace", … }'></textarea>
+          <div class="ws-paste-actions">
+            <button class="btn small primary-sm" type="submit">Import</button>
+            <button class="btn small" type="button" id="wsPasteCancel">Cancel</button>
+          </div>
+        </form>
       </div>
     </section>
 

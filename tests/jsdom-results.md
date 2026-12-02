@@ -1,6 +1,6 @@
 ## Automated tests (jsdom + simulated chrome.* APIs)
 
-**89 passed, 0 failed, 89 total**
+**90 passed, 0 failed, 90 total**
 
 ### Unit – matching & helpers
 
@@ -130,3 +130,4 @@
 | W03 | Popup: Save as workspace, state shows Saved / Unsaved changes, Load from the list | ✅ PASS |
 | O01 | Pinned panel: opens over the page from storage, minimises to a pill, and Fill field still targets the last page field | ✅ PASS |
 | M07 | background.js answers every message type the assistant page sends (no silent "no response") | ✅ PASS |
+| W04 | Popup: Paste text imports a copied workspace (no file needed); garbage is rejected with a message | ✅ PASS |
