@@ -9,9 +9,10 @@
   const S = DFA.storage;
   const $ = (id) => document.getElementById(id);
   const VIEW = (function () {
-    try { const v = new URLSearchParams(location.search).get('view'); return v === 'panel' || v === 'overlay' ? v : 'popup'; } catch (e) { return 'popup'; }
+    try { const v = new URLSearchParams(location.search).get('view'); return v === 'panel' || v === 'overlay' || v === 'tab' ? v : 'popup'; } catch (e) { return 'popup'; }
   })();
-  document.documentElement.dataset.view = VIEW;
+  document.documentElement.dataset.view = VIEW === 'tab' ? 'panel' : VIEW;   // a full tab uses the roomy panel layout
+  const WANTS_IMPORT = (function () { try { return new URLSearchParams(location.search).get('import') === '1'; } catch (e) { return false; } })();
 
   const el = {
     autoToggle: $('autoToggle'), editorTitle: $('editorTitle'), cancelEdit: $('cancelEdit'),
@@ -129,8 +130,8 @@
     if (mode === VIEW) return;
     try {
       if (opening) {
-        await opening;
-        window.close();
+        try { await opening; if (VIEW !== 'panel') window.close(); }
+        catch (e) { setStatus('Side panel is on. Click the toolbar icon to open it.', 'ok'); }
         return;
       }
       if (mode === 'panel') { setStatus('Side panel is on. Click the toolbar icon to open it.', 'ok'); return; }
@@ -138,7 +139,7 @@
         const tab = await activeTab();
         const res = await chrome.runtime.sendMessage({ type: 'DFA_OVERLAY_SHOW', tabId: tab && tab.id });
         if (res && res.ok) { if (VIEW === 'popup') window.close(); }
-        else setStatus('Pinned mode is on. It appears on regular websites; this tab does not allow it' + (res && res.error ? ' (' + res.error + ')' : '') + '.', 'warn');
+        else setStatus('Pinned mode is on. ' + (res && res.error ? 'It could not appear here: ' + res.error + '. Open a normal website and click the toolbar icon.' : 'Reload the extension on chrome://extensions, then click the toolbar icon on a website.'), 'warn');
         return;
       }
       setStatus(mode === 'panel' ? 'Side panel is on.' : 'From now on the toolbar icon opens a popup.' + (VIEW === 'panel' ? ' You can close this panel.' : ''), 'ok');
@@ -467,19 +468,36 @@
     } catch (e) { setStatus(String(e && e.message || e), 'err'); }
   }
 
-  function downloadJson(filename, data) {
-    const blob = new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = mk('a'); a.href = url; a.download = filename;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  const EXPORT_FOLDER = 'Form Assistant';
+  /** Status line with a small action button after the text (e.g. "Show in folder"). */
+  function statusWithAction(text, kind, label, fn) {
+    setStatus(text, kind);
+    const b = mk('button', 'link status-act', label); b.type = 'button';
+    b.addEventListener('click', fn);
+    el.statusLine.appendChild(b);
   }
-  function exportWorkspace(id) {
+  async function exportWorkspace(id) {
     const w = ws.list.find((x) => x.id === id);
     if (!w) return;
     const slug = w.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace';
-    downloadJson(slug + '.form-workspace.json', S.workspaceToFile(w));
-    setStatus('Exported "' + w.name + '". Import that file in any Chrome profile to get the same rules.', 'ok');
+    const filename = EXPORT_FOLDER + '/' + slug + '.form-workspace.json';
+    try {
+      const res = await chrome.runtime.sendMessage({ type: 'DFA_EXPORT', filename, data: S.workspaceToFile(w) });
+      if (!res || !res.ok) throw new Error((res && res.error) || 'The background worker did not respond. Reload the extension and try again.');
+      const shown = String(res.path || filename).split(/[\\/]/).slice(-2).join(' › ');
+      statusWithAction('Exported "' + w.name + '" to Downloads › ' + shown + '. In the other profile, use Import file and pick it.', 'ok',
+        'Show in folder', () => chrome.runtime.sendMessage({ type: 'DFA_SHOW_DOWNLOAD', id: res.id }));
+    } catch (e) { setStatus('Export failed: ' + String(e && e.message || e), 'err'); }
+  }
+
+  /** Chrome closes the popup as soon as a file dialog opens, so importing happens in a full tab instead. */
+  function startImport() {
+    if (VIEW === 'popup') {
+      chrome.tabs.create({ url: chrome.runtime.getURL('popup.html?view=tab&import=1') });
+      window.close();
+      return;
+    }
+    $('wsFile').click();
   }
 
   async function importFile(file) {
@@ -502,7 +520,12 @@
     $('wsForm').addEventListener('submit', (e) => { e.preventDefault(); saveWorkspaceAs($('wsInput').value); });
     $('wsFormCancel').addEventListener('click', closeWsForm);
     $('wsInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeWsForm(); } });
-    $('wsImport').addEventListener('click', () => $('wsFile').click());
+    $('wsImport').addEventListener('click', startImport);
+    // dropping a workspace file anywhere on the workspace card imports it too
+    const card = $('wsCard');
+    card.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); card.classList.add('drop'); } });
+    card.addEventListener('dragleave', (e) => { if (!card.contains(e.relatedTarget)) card.classList.remove('drop'); });
+    card.addEventListener('drop', (e) => { e.preventDefault(); card.classList.remove('drop'); importFile(e.dataTransfer.files && e.dataTransfer.files[0]); });
     $('wsFile').addEventListener('change', () => importFile($('wsFile').files && $('wsFile').files[0]));
     $('wsList').addEventListener('click', async (e) => {
       const b = e.target.closest('button[data-ws-act]');
@@ -762,6 +785,13 @@
     await reloadRules();
     wireWorkspaces();
     await reloadWorkspaces();
+    if (WANTS_IMPORT) {
+      ws.open = true; renderWorkspaces();
+      $('wsCard').scrollIntoView({ block: 'start' });
+      $('wsCard').classList.add('flash-ws');
+      setStatus('Click Import file and pick the .form-workspace.json file (exports go to Downloads › ' + EXPORT_FOLDER + '), or drop the file on the Workspace card.', 'ok');
+      $('wsImport').focus();
+    }
     showTabCount();
 
     const draft = await S.getDraft().catch(() => null);

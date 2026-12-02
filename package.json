@@ -1,6 +1,6 @@
 {
   "name": "dynamic-form-assistant",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "description": "Dynamic Form Assistant - Chrome MV3 extension (dev/test tooling only)",
   "scripts": {

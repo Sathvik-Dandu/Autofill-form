@@ -339,3 +339,7 @@ html[data-view="overlay"] main { padding: 8px; gap: 8px; }
 html[data-view="overlay"] .brand-text { display: none; }
 html[data-view="overlay"] .logo { width: 22px; height: 22px; }
 .dlg-actions .btn.primary { flex: none; }
+
+.status-act { margin-left: 6px; flex: none; }
+#wsCard.drop { border-color: var(--ink); border-style: dashed; background: color-mix(in srgb, var(--marker) 14%, var(--card)); }
+#wsCard.flash-ws { animation: flash 1.4s var(--ease); }

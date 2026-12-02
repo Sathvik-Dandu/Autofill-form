@@ -1,6 +1,6 @@
 ## Automated tests (jsdom + simulated chrome.* APIs)
 
-**88 passed, 0 failed, 88 total**
+**89 passed, 0 failed, 89 total**
 
 ### Unit – matching & helpers
 
@@ -129,3 +129,4 @@
 | W02 | Workspaces: export file -> import (another profile) gives the same rules, order and remembered fields; bad files rejected | ✅ PASS |
 | W03 | Popup: Save as workspace, state shows Saved / Unsaved changes, Load from the list | ✅ PASS |
 | O01 | Pinned panel: opens over the page from storage, minimises to a pill, and Fill field still targets the last page field | ✅ PASS |
+| M07 | background.js answers every message type the assistant page sends (no silent "no response") | ✅ PASS |

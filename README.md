@@ -13,7 +13,7 @@ It never submits anything and never opens or reloads a page.
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-16171a?style=flat-square)
 ![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-16171a?style=flat-square)
 ![No dependencies](https://img.shields.io/badge/runtime_deps-0-16171a?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-88_passing-2f7d4f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-89_passing-2f7d4f?style=flat-square)
 
 </div>
 
@@ -50,6 +50,8 @@ Fill-field shortcut (<kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd>), stable rule 
 2. Open `chrome://extensions` and switch on **Developer mode**.
 3. Click **Load unpacked** and pick the folder that contains `manifest.json`.
 4. Pin the extension from the puzzle-piece menu.
+
+Brave and other Chromium browsers work the same way: open `brave://extensions` (or `edge://extensions`), turn on Developer mode and load the same folder.
 
 Tabs that were already open work straight away; there is no need to refresh them.
 For `file://` pages, open the extension's **Details** and allow access to file URLs.
@@ -88,8 +90,15 @@ A workspace is a named copy of your rules, in their order, plus the unnamed fiel
 - **Save** writes the current rules into the active workspace. **Save as new** starts another one.
 - The badge next to the name tells you whether the rules you are using now are **Saved** or have **Unsaved changes**.
 - **Load** swaps your current rules for the workspace's. If the current rules aren't saved anywhere, the dialog says so before anything is replaced.
-- **Export** downloads `name.form-workspace.json`. Keep it anywhere on your computer.
-- **Import file** reads one of those files. It works in any Chrome profile, so you can move a set of rules between profiles or machines. Importing never overwrites: a name that already exists gets "(2)".
+- **Save** keeps a workspace inside the current browser profile only. To use it somewhere else, export it.
+- **Export** writes `Downloads/Form Assistant/<name>.form-workspace.json` and offers **Show in folder**.
+- **Import file** reads one of those files. Importing never overwrites: a name that already exists gets "(2)". From the toolbar popup it opens a full tab first, because Chrome closes popups when a file dialog opens. You can also drop the file onto the Workspace card.
+
+#### Moving a workspace to another profile or to Brave
+
+1. In the profile that has it: **All workspaces** → **Export** next to the workspace.
+2. In the other profile or browser, install the extension (see [Install](#install); Brave uses `brave://extensions`).
+3. Open the assistant → **All workspaces** → **Import file** → pick the file from `Downloads/Form Assistant` → **Load**.
 
 The file is plain JSON, so you can read it, keep it in a backup folder, or edit a value by hand.
 
@@ -186,13 +195,14 @@ Passwords, card numbers, CVV, OTP and other payment or security fields, file inp
 ## Privacy
 
 Rules and workspaces live in `chrome.storage.local` on your machine, and exported workspace files go wherever you save them. Nothing is sent anywhere: the extension has no server and makes no network requests.
-It asks for `tabs`, `scripting` and access to http/https pages because filling forms in your open tabs needs them; `sidePanel` powers the docked view. The pinned panel is the extension's own page shown in a frame, so the website cannot read it.
+It asks for `tabs`, `scripting` and access to http/https pages because filling forms in your open tabs needs them; `sidePanel` powers the docked view; `downloads` writes exported workspace files to your Downloads folder. The pinned panel is the extension's own page shown in a frame, so the website cannot read it.
 
 ## Project layout
 
 | File | Role |
 |---|---|
 | `manifest.json` | MV3 manifest, shortcuts, permissions |
+| `sidepanel.html` / `.js` | Side panel entry point (opens the assistant in panel layout) |
 | `popup.html` / `.css` / `.js` | The assistant UI (same page runs as popup, side panel and window) |
 | `background.js` | Service worker: bulk jobs, shortcuts, how the toolbar icon opens |
 | `tabManager.js` | Finds tabs and frames, injects on demand, bounded concurrency, retries |
@@ -208,7 +218,7 @@ It asks for `tabs`, `scripting` and access to http/https pages because filling f
 
 ```bash
 npm install
-npm test            # 88 tests in jsdom, no browser needed
+npm test            # 89 tests in jsdom, no browser needed
 npm run test:e2e    # real Chrome; set CHROME_PATH to Chrome for Testing or Chromium
 npm run serve       # test pages at http://localhost:8765/pages/index.html
 ```

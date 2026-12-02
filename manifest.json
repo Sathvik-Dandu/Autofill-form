@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Dynamic Form Assistant",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Define field-name → value rules once, then fill or replace matching form fields across all your open tabs. Never submits anything.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
     "tabs",
     "scripting",
-    "sidePanel"
+    "sidePanel",
+    "downloads"
   ],
   "host_permissions": [
     "http://*/*",
@@ -79,5 +80,8 @@
         "https://*/*"
       ]
     }
-  ]
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
 }

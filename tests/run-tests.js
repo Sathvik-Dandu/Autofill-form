@@ -1323,6 +1323,20 @@ test('O01', 'Pinned panel: opens over the page from storage, minimises to a pill
   p.close();
 });
 
+
+test('M07', 'background.js answers every message type the assistant page sends (no silent "no response")', async () => {
+  await withBrowser(async (b) => {
+    const bg = loadBackground(b.chrome);
+    const sent = [...new Set((H.SRC['popup.js'].match(/type: '(DFA_[A-Z_]+)'/g) || []).map((m) => m.slice(7, -1)))];
+    assert.ok(sent.includes('DFA_OVERLAY_SHOW') && sent.includes('DFA_EXPORT'));
+    for (const type of sent) {
+      if (type === 'DFA_PROGRESS') continue;                       // broadcast from background to the page, not a request
+      const res = await Promise.race([bg.send({ type, tabId: 1, ruleId: 'x', filename: 'a.json', data: {} }), sleep(3000).then(() => 'timeout')]);
+      assert.ok(res !== undefined && res !== 'timeout', type + ' got no answer');
+    }
+  });
+});
+
 /* =====================  runner  ===================== */
 (async () => {
   let pass = 0, fail = 0;
