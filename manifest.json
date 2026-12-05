@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Dynamic Form Assistant",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "description": "Define field-name → value rules once, then fill or replace matching form fields across all your open tabs. Never submits anything.",
   "minimum_chrome_version": "116",
   "permissions": [

@@ -13,7 +13,7 @@ It never submits anything and never opens or reloads a page.
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-16171a?style=flat-square)
 ![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-16171a?style=flat-square)
 ![No dependencies](https://img.shields.io/badge/runtime_deps-0-16171a?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-90_passing-2f7d4f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-91_passing-2f7d4f?style=flat-square)
 
 </div>
 
@@ -25,7 +25,12 @@ It never submits anything and never opens or reloads a page.
 
 ---
 
-## What's new in 1.4
+## What's new in 1.5
+
+**Teach a whole form in one go.** Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd> in the first unnamed field and pick a rule. The picker then jumps to the next field that no rule covers, so a whole form takes one key per field (<kbd>Tab</kbd> skips a field, <kbd>Esc</kbd> stops). After that, **Fill all open tabs** (<kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd>) fills those fields on every open tab of that site, with no picking.
+
+<details>
+<summary>1.4</summary>
 
 | | |
 |---|---|
@@ -33,6 +38,8 @@ It never submits anything and never opens or reloads a page.
 | **Workspace files** | Export any workspace to a `.json` file on your computer and import it in another Chrome profile, another browser install or another machine. Rule order and remembered fields come along. |
 | **Pinned on page** | The third view mode now pins the assistant on top of the website itself. Clicking the page no longer hides it; it stays on every tab until you minimise or close it. |
 | **Remembered fields, visible** | Fields you assigned with the shortcut are listed per site, each with its own Forget button, so you can see what the extension has stored. |
+
+</details>
 
 <details>
 <summary>1.3</summary>
@@ -112,7 +119,10 @@ The file is plain JSON, so you can read it, keep it in a backup folder, or edit 
 
 1. Click into the field on the page.
 2. Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd> and pick the rule (press its number).
-3. With **Remember** on, the extension stores where that field sits on the site. From then on it fills by itself, through auto-fill and the bulk button, and the picker marks it **Saved**.
+3. The picker moves on to the next field that no rule covers. Pick again, or press <kbd>Tab</kbd> to skip it, until the form is done.
+4. With **Remember** on, the extension stores where each of those fields sits on the site. From then on they fill by themselves, through auto-fill and **Fill all open tabs**, on every tab of that site, and the picker marks them **Saved**.
+
+Each site has to be taught once, because a field with no name gives the extension nothing to go on until you say what it is. Guessing would put the wrong data in forms.
 
 The list under the help text shows every field remembered on the current site, and each can be forgotten on its own.
 If Chrome hasn't assigned the shortcut (another extension took it), the assistant says so and links to the shortcuts page.
@@ -220,7 +230,7 @@ It asks for `tabs`, `scripting` and access to http/https pages because filling f
 
 ```bash
 npm install
-npm test            # 90 tests in jsdom, no browser needed
+npm test            # 91 tests in jsdom, no browser needed
 npm run test:e2e    # real Chrome; set CHROME_PATH to Chrome for Testing or Chromium
 npm run serve       # test pages at http://localhost:8765/pages/index.html
 ```

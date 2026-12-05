@@ -330,7 +330,50 @@
   };
   const NO_FOCUS_TEXT = 'Click inside a field first, then press the shortcut.';
 
-  function openPicker() {
+  function isEmptyField(el, kind) {
+    if (kind === 'select' || el.tagName === 'SELECT') return !el.value || el.selectedIndex <= 0;
+    if (kind === 'contenteditable') return !String(el.textContent || '').trim();
+    return !String(el.value || '').trim();
+  }
+
+  /**
+   * The next field after `from` (page order) that is empty and that no rule or remembered field covers,
+   * i.e. the next one you would have to pick by hand.
+   */
+  function nextUnknownField(from, hosts) {
+    let fields = [];
+    try { fields = DFA.detector.collectFields(root.document); } catch (e) { return null; }
+    const compiled = DFA.matcher.compileRules(DFA.storage.rulesForHosts(state.rules, hosts));
+    const remembered = rememberedMap({}, hosts);
+    const fpCache = new Map();
+    const start = fields.findIndex((x) => x.el === from);
+    for (let i = start + 1; i < fields.length; i++) {
+      const { el, kind } = fields[i];
+      if (kind === 'contenteditable' && el === root.document.body) continue;
+      if (!DFA.detector.isVisible(el) || DFA.detector.isSensitive(el)) continue;
+      if (!isEmptyField(el, kind)) continue;
+      let res = { kind: 'none' };
+      try { res = resolveField(el, DFA.detector.getFieldSignals(el), compiled, remembered, fpCache); } catch (e) { /* treat as unknown */ }
+      if (res.kind === 'none') return el;
+    }
+    return null;
+  }
+
+  /** Move the cursor to the next unknown field and open the picker there. Returns false when there is none. */
+  function walkTo(from, hosts) {
+    const next = nextUnknownField(from, hosts);
+    if (!next) return false;
+    try { next.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) { /* ignore */ }
+    try { next.focus({ preventScroll: true }); } catch (e) { return false; }
+    if (deepActive(root.document) !== next) return false;
+    state.walked = (state.walked || 0) + 1;
+    openPicker({ walking: true });
+    return true;
+  }
+
+  function openPicker(opts) {
+    opts = opts || {};
+    if (!opts.walking) state.walked = 0;
     if (ui.picker) { closePicker(); return { ok: true, closed: true }; }   // pressing the shortcut again closes it
     const t = focusTarget();
     if (!t.editable) { showToast(t.blocked ? (BLOCKED_TEXT[t.blocked] || 'That field is protected.') : NO_FOCUS_TEXT, 'err'); return { ok: false }; }
@@ -356,8 +399,9 @@
     box.setAttribute('aria-label', 'Choose a rule to fill this field');
     const head = mk('div', 'head');
     const row1 = mk('div', 'row1');
-    const keys = mk('span', 'keys'); keys.append(mk('kbd', '', 'Esc'));
-    row1.append(mk('span', 'title', 'Fill this field with'), keys);
+    const keys = mk('span', 'keys'); keys.append(mk('kbd', '', 'Tab'), mk('kbd', '', 'Esc'));
+    keys.title = 'Tab skips to the next field without a rule, Esc stops';
+    row1.append(mk('span', 'title', state.walked ? 'Next field · fill with' : 'Fill this field with'), keys);
     head.append(row1, mk('div', 'field', (/^Unlabelled/.test(label) ? 'Field without a name' : label) + (rememberedHere ? ' · remembered on this site' : '')));
     const list = mk('ul');
     rules.forEach((r, i) => {
@@ -418,9 +462,15 @@
       let msg = (out.status === 'unchanged' ? 'Already set to ' : 'Filled with ') + name + '.';
       if (remember && out.key && rule.id !== suggested) {
         DFA.storage.addFieldMapping(topHost, out.key, rule.id, out.label).catch(() => {});
-        msg += ' Remembered: this field fills by itself from now on.';
+        msg += ' Remembered.';
       }
-      showToast(msg);
+      // Keep going: jump to the next field that still has no rule, so a whole form is one key per field.
+      if (walkTo(t.el, hosts)) { showToast(msg + ' Next field…'); return; }
+      showToast(msg + (remember ? ' That was the last unknown field. "Fill all open tabs" now fills them on every tab of this site.' : ''));
+    }
+    function skip() {
+      closePicker();
+      if (!walkTo(t.el, hosts)) showToast('No more fields without a rule on this page.');
     }
 
     const onKey = (e) => {
@@ -431,6 +481,7 @@
       else if (k === 'ArrowDown') { active = (active + 1) % rules.length; paint(); }
       else if (k === 'ArrowUp') { active = (active - 1 + rules.length) % rules.length; paint(); }
       else if (k === 'Enter') choose(active);
+      else if (k === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) skip();
       else if (/^[1-9]$/.test(k) && !e.ctrlKey && !e.metaKey && !e.altKey) { const i = Number(k) - 1; if (i < rules.length) choose(i); }
       else handled = false;
       if (handled) { e.preventDefault(); e.stopImmediatePropagation(); }

@@ -1231,8 +1231,7 @@ test('P10', 'Shortcut picker: lists rules in order, suggests the match, number k
   const key = (k) => p.w.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
   key('Enter');
   assert.strictEqual(p.d.getElementById('a').value, 'a@b.example', 'Enter takes the suggested match');
-  p.d.getElementById('u').focus();
-  await msg({ type: 'DFA_PICKER' });
+  assert.ok(ui() && p.d.activeElement === p.d.getElementById('u'), 'walked on to the unnamed field');
   key('3');
   assert.strictEqual(p.d.getElementById('u').value, '555', 'number key picks rule 3');
   await sleep(40);
@@ -1241,6 +1240,28 @@ test('P10', 'Shortcut picker: lists rules in order, suggests the match, number k
   p.close();
 });
 
+test('P11', 'Walk-through: after a pick the picker jumps to the next field with no rule; Tab skips; known and filled fields are passed over', async () => {
+  const store = makeStore({ dfa_settings: { autoFill: false }, dfa_rules: [R('Company', 'ACME'), R('Email', 'a@b.example'), R('Phone', '555')] });
+  const p = await openHtml('<input id="u1"><label for="e">Email</label><input id="e"><input id="done" value="x"><input id="u2"><input id="u3"><input type="password" id="pw">', { store });
+  await sleep(30);
+  const $ = (id) => p.d.getElementById(id);
+  const msg = (m) => new Promise((res) => p.w.__DFA_MSG__(m, {}, res));
+  const key = (k) => p.w.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  $('u1').focus();
+  await msg({ type: 'DFA_PICKER' });
+  key('1');
+  assert.strictEqual($('u1').value, 'ACME');
+  assert.strictEqual(p.d.activeElement, $('u2'), 'skips the Email field (a rule covers it) and the filled one');
+  key('Tab');
+  assert.strictEqual($('u2').value, '', 'Tab leaves the field empty');
+  assert.strictEqual(p.d.activeElement, $('u3'), 'Tab moves to the next unknown field');
+  key('3');
+  assert.strictEqual($('u3').value, '555');
+  assert.notStrictEqual(p.d.activeElement, $('pw'), 'never walks into a password field');
+  await sleep(40);
+  assert.strictEqual(Object.values(store.data.dfa_fieldmap)[0].length, 2, 'both picks remembered');
+  p.close();
+});
 
 test('W01', 'Workspaces: save keeps order and remembered fields; load replaces rules; same name overwrites', async () => {
   const store = makeStore();
