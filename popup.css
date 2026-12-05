@@ -336,6 +336,7 @@ html[data-view="overlay"] main { padding: 8px; gap: 8px; }
 .mem-list .mem-txt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mem-list .mem-txt b { font-weight: 600; }
 .mem-list .mem-arrow { color: var(--muted); margin: 0 5px; }
+.mem-list .mem-scope { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--marker); color: #2a2300; font-size: 10.5px; font-weight: 700; }
 html[data-view="overlay"] .brand-text { display: none; }
 html[data-view="overlay"] .logo { width: 22px; height: 22px; }
 .dlg-actions .btn.primary { flex: none; }

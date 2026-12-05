@@ -11,7 +11,7 @@
   'use strict';
 
   const KEYS = { RULES: 'dfa_rules', SETTINGS: 'dfa_settings', DRAFT: 'dfa_draft', FIELDMAP: 'dfa_fieldmap', WORKSPACES: 'dfa_workspaces', ACTIVE_WS: 'dfa_active_workspace', OVERLAY: 'dfa_overlay' };
-  const DEFAULT_SETTINGS = { autoFill: true, viewMode: 'popup', rememberField: true };
+  const DEFAULT_SETTINGS = { autoFill: true, viewMode: 'popup', rememberField: true, rememberAcross: false };
   const VIEW_MODES = ['popup', 'panel', 'window'];
 
   /* ---------- pure helpers (no chrome.* needed) ---------- */
@@ -224,29 +224,72 @@
   /* ---- remembered fields: "this unnamed field on this website uses this rule" ---- */
   const MAX_MAPPINGS_PER_HOST = 200;
 
+  // Second-level labels that are really part of a country suffix (example.co.uk, site.com.au).
+  const SLD = /^(co|com|org|net|ac|gov|edu|ne|or|go)$/;
+
+  /**
+   * The "family" a site belongs to: fernazer-xyz.mn.co -> mn.co, a.b.example.com -> example.com.
+   * Null when the host is already the bare domain (nothing to share with).
+   */
+  function familyOf(host) {
+    const h = normalizeDomain(host);
+    if (!h || h === 'localhost' || /^\d+(\.\d+){3}$/.test(h)) return null;
+    const parts = h.split('.');
+    const take = parts.length >= 3 && parts[parts.length - 1].length === 2 && SLD.test(parts[parts.length - 2]) ? 3 : 2;
+    if (parts.length <= take) return null;
+    return parts.slice(-take).join('.');
+  }
+  /** Storage key of a remembered-field list: "example.com" for one site, "*.example.com" for every site under it. */
+  function mapKey(k) {
+    const s = String(k == null ? '' : k).trim().toLowerCase();
+    if (s.startsWith('*.')) { const d = normalizeDomain(s.slice(2)); return d && d.includes('.') ? '*.' + d : ''; }
+    return normalizeDomain(s);
+  }
+
   async function getFieldMap() {
     const m = await readKey(KEYS.FIELDMAP, {});
     return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
   }
-  /** Flat list of remembered fields for the given hostnames (pure; map comes from getFieldMap). */
+  /**
+   * Flat list of remembered fields for the given hostnames (pure; map comes from getFieldMap).
+   * Includes fields remembered for a whole family ("*.mn.co" applies on fernazer-xyz.mn.co).
+   * Each entry carries scope: the storage key it came from.
+   */
   function mapForHosts(map, hosts) {
     const out = [];
     const seen = new Set();
-    (hosts || []).forEach((h) => {
-      const k = normalizeDomain(h);
+    const add = (k) => {
       if (!k || seen.has(k)) return;
       seen.add(k);
-      ((map || {})[k] || []).forEach((x) => out.push(x));
+      ((map || {})[k] || []).forEach((x) => out.push(Object.assign({}, x, { scope: k })));
+    };
+    (hosts || []).forEach((h) => add(normalizeDomain(h)));
+    (hosts || []).forEach((h) => {
+      const parts = normalizeDomain(h).split('.');
+      for (let i = 1; i <= parts.length - 2; i++) add('*.' + parts.slice(i).join('.'));
     });
     return out;
   }
-  function addFieldMapping(host, key, ruleId, label) {
+  /**
+   * Remember that a field uses a rule. opts.family: remember it for every site in the host's family
+   * (e.g. all *.mn.co sites), with opts.loose as a looser key for sites whose markup differs slightly.
+   */
+  function addFieldMapping(host, key, ruleId, label, opts) {
+    opts = opts || {};
     return enqueue(async () => {
-      const h = normalizeDomain(host);
+      const site = normalizeDomain(host);
+      const fam = opts.family ? familyOf(host) : null;
+      const h = fam ? '*.' + fam : site;
       if (!h || !key || !ruleId) throw new Error('Cannot remember this field.');
       const map = await getFieldMap();
+      if (fam && map[site]) {   // the family entry replaces a copy kept for this one site
+        map[site] = map[site].filter((x) => x.key !== key);
+        if (!map[site].length) delete map[site];
+      }
       const list = (map[h] || []).filter((x) => x.key !== key);
-      list.push({ key, ruleId, label: String(label || '').slice(0, 60), at: Date.now() });
+      const entry = { key, ruleId, label: String(label || '').slice(0, 60), at: Date.now() };
+      if (fam && opts.loose) entry.loose = String(opts.loose).slice(0, 200);
+      list.push(entry);
       map[h] = list.slice(-MAX_MAPPINGS_PER_HOST);
       await writeKey(KEYS.FIELDMAP, map);
       return map[h].length;
@@ -254,7 +297,7 @@
   }
   function removeFieldMapping(host, key) {
     return enqueue(async () => {
-      const h = normalizeDomain(host);
+      const h = mapKey(host);
       const map = await getFieldMap();
       const list = (map[h] || []).filter((x) => x.key !== key);
       if (list.length) map[h] = list; else delete map[h];
@@ -312,10 +355,14 @@
     const out = {};
     if (!map || typeof map !== 'object' || Array.isArray(map)) return out;
     Object.keys(map).forEach((h) => {
-      const host = normalizeDomain(h);
+      const host = mapKey(h);
       if (!host || !Array.isArray(map[h])) return;
       const kept = map[h].filter((x) => x && typeof x.key === 'string' && ids.has(x.ruleId))
-        .map((x) => ({ key: x.key.slice(0, 600), ruleId: x.ruleId, label: String(x.label || '').slice(0, 60), at: Number(x.at) || Date.now() }));
+        .map((x) => {
+          const e = { key: x.key.slice(0, 600), ruleId: x.ruleId, label: String(x.label || '').slice(0, 60), at: Number(x.at) || Date.now() };
+          if (host.startsWith('*.') && typeof x.loose === 'string') e.loose = x.loose.slice(0, 200);
+          return e;
+        });
       if (kept.length) out[host] = kept.slice(-MAX_MAPPINGS_PER_HOST);
     });
     return out;
@@ -428,7 +475,7 @@
     KEYS, DEFAULT_SETTINGS, VIEW_MODES,
     normText, parseTerms, normalizeDomain, hostMatchesDomain, rulesForHosts, ruleKey, validateRuleInput,
     getRules, getSettings, setSettings, upsertRule, deleteRule, moveRule, clearRules, getDraft, setDraft,
-    getFieldMap, mapForHosts, addFieldMapping, removeFieldMapping, clearFieldMap,
+    getFieldMap, mapForHosts, addFieldMapping, familyOf, mapKey, removeFieldMapping, clearFieldMap,
     getWorkspaces, getActiveWorkspace, saveWorkspace, loadWorkspace, renameWorkspace, deleteWorkspace,
     workspaceToFile, parseWorkspaceFile, importWorkspace, sanitizeRules,
   };

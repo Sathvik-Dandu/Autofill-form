@@ -326,7 +326,17 @@
     return scopePrefix(el, rootNode) + (map.get(el) || (strongKey(el) + '#0'));
   }
 
-  const api = { classify, collectFields, inspectAll, getFieldSignals, getDisplayLabel, isVisible, isSensitive, fingerprintOf, SELECTOR };
+  /**
+   * Looser key for the same field on sister sites (e.g. every *.mn.co network): only the kind of field,
+   * none of the texts, which often contain the site's own name.
+   */
+  function looseKeyOf(el) {
+    const a = (n) => lc(el.getAttribute && el.getAttribute(n));
+    const ce = el.isContentEditable || (a('contenteditable') && a('contenteditable') !== 'false') ? 'ce' : '';
+    return [el.tagName.toLowerCase(), a('type') || (el.tagName === 'INPUT' ? 'text' : ''), a('role'), ce].join('|');
+  }
+
+  const api = { classify, collectFields, inspectAll, getFieldSignals, getDisplayLabel, isVisible, isSensitive, fingerprintOf, looseKeyOf, SELECTOR };
   root.DFA = root.DFA || {};
   root.DFA.detector = api;
   if (typeof module === 'object' && module.exports) module.exports = api;

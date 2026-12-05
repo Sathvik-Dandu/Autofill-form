@@ -46,7 +46,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const result = await DFA.tabs.fillFocused(msg.tabId, rule);
         let remembered = false;
         if (result.ok && msg.remember && result.key) {
-          try { await DFA.storage.addFieldMapping(result.host, result.key, rule.id, result.label); remembered = true; } catch (e) { /* host not storable */ }
+          const s = await DFA.storage.getSettings();
+          try { await DFA.storage.addFieldMapping(result.host, result.key, rule.id, result.label, { family: !!s.rememberAcross, loose: result.loose }); remembered = true; } catch (e) { /* host not storable */ }
         }
         sendResponse({ ok: true, result, remembered, ruleName: rule.nameText });
       } catch (e) { sendResponse({ ok: false, error: String(e && e.message || e) }); }

@@ -1263,6 +1263,59 @@ test('P11', 'Walk-through: after a pick the picker jumps to the next field with 
   p.close();
 });
 
+test('X01', 'Site families: familyOf, *.domain keys apply to every subdomain, forget and workspace files keep them', async () => {
+  assert.strictEqual(S.familyOf('fernazer-xyz.mn.co'), 'mn.co');
+  assert.strictEqual(S.familyOf('mn.co'), null);
+  assert.strictEqual(S.familyOf('a.b.example.com'), 'example.com');
+  assert.strictEqual(S.familyOf('shop.example.co.uk'), 'example.co.uk');
+  assert.strictEqual(S.familyOf('localhost'), null);
+  const store = makeStore();
+  globalThis.chrome = chromeFor(store);
+  await S.upsertRule({ nameText: 'Intro', value: 'Hello all', scope: 'global' });
+  const [r] = await S.getRules();
+  await S.addFieldMapping('fernazer-xyz.mn.co', 'textarea|k#0', r.id, 'x');
+  await S.addFieldMapping('fernazer-xyz.mn.co', 'textarea|k#0', r.id, 'x', { family: true, loose: 'textarea|||' });
+  const map = await S.getFieldMap();
+  assert.ok(map['*.mn.co'] && !map['fernazer-xyz.mn.co'], 'family entry replaces the single-site copy');
+  const other = S.mapForHosts(map, ['other-net.mn.co']);
+  assert.strictEqual(other.length, 1);
+  assert.strictEqual(other[0].scope, '*.mn.co');
+  assert.strictEqual(S.mapForHosts(map, ['mn.co.evil.example']).length, 0, 'no match on look-alike hosts');
+  const ws = S.parseWorkspaceFile(JSON.stringify(Object.assign(S.workspaceToFile({ name: 'MN', rules: await S.getRules(), fieldmap: map }))));
+  assert.ok(ws.fieldmap['*.mn.co'][0].loose === 'textarea|||', 'survives export/import');
+  await S.removeFieldMapping('*.mn.co', 'textarea|k#0');
+  assert.deepStrictEqual(await S.getFieldMap(), {});
+});
+
+test('X02', 'Pick once on one *.mn.co network, every other network fills with no picking (single field only)', async () => {
+  const rule = R('Intro', 'Hello all');
+  const store = makeStore({ dfa_settings: { autoFill: false, rememberAcross: true }, dfa_rules: [rule] });
+  const a = await openHtml('<textarea id="t" placeholder="Write something in Fernazer Xyz"></textarea>', { store, url: 'https://fernazer-xyz.mn.co/spaces/9349782/feed' });
+  await sleep(30);
+  a.d.getElementById('t').focus();
+  await new Promise((res) => a.w.__DFA_MSG__({ type: 'DFA_PICKER' }, {}, res));
+  a.w.dispatchEvent(new a.w.KeyboardEvent('keydown', { key: '1', bubbles: true, cancelable: true }));
+  assert.strictEqual(a.d.getElementById('t').value, 'Hello all');
+  await sleep(40);
+  assert.ok(store.data.dfa_fieldmap['*.mn.co'], 'remembered for the whole family');
+  a.close();
+  const b = await openHtml('<textarea id="t" placeholder="Write something in Other Net"></textarea>', { store, url: 'https://other-net.mn.co/spaces/1/feed' });
+  await sleep(30);
+  b.w.__DFA_RUN__({ mode: 'replace' });
+  assert.strictEqual(b.d.getElementById('t').value, 'Hello all', 'other network filled although its placeholder differs');
+  b.close();
+  const c = await openHtml('<textarea id="t1" placeholder="One"></textarea><textarea id="t2" placeholder="Two"></textarea>', { store, url: 'https://third.mn.co/' });
+  await sleep(30);
+  c.w.__DFA_RUN__({ mode: 'replace' });
+  assert.ok(!c.d.getElementById('t1').value && !c.d.getElementById('t2').value, 'two look-alike fields: no guessing');
+  c.close();
+  const d = await openHtml('<textarea id="t" placeholder="Write something"></textarea>', { store, url: 'https://unrelated.example/' });
+  await sleep(30);
+  d.w.__DFA_RUN__({ mode: 'replace' });
+  assert.strictEqual(d.d.getElementById('t').value, '', 'other domains untouched');
+  d.close();
+});
+
 test('W01', 'Workspaces: save keeps order and remembered fields; load replaces rules; same name overwrites', async () => {
   const store = makeStore();
   globalThis.chrome = chromeFor(store);

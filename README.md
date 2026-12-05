@@ -13,7 +13,7 @@ It never submits anything and never opens or reloads a page.
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-16171a?style=flat-square)
 ![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-16171a?style=flat-square)
 ![No dependencies](https://img.shields.io/badge/runtime_deps-0-16171a?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-91_passing-2f7d4f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-93_passing-2f7d4f?style=flat-square)
 
 </div>
 
@@ -25,7 +25,11 @@ It never submits anything and never opens or reloads a page.
 
 ---
 
-## What's new in 1.5
+## What's new in 1.6
+
+**One pick for a whole family of sites.** Sites that share a platform, like every Mighty Networks community on `*.mn.co`, can share a remembered field. In the picker, click the site name next to **Remember on** so it reads **all *.mn.co**, then pick the rule once. From then on **Fill all open tabs** (<kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd>) fills that field on every `*.mn.co` tab you have open, including networks you have never visited. If the field's placeholder names the community, it still matches, as long as it is the only field of its kind on the page; with two look-alike fields nothing is guessed.
+
+### 1.5
 
 **Teach a whole form in one go.** Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd> in the first unnamed field and pick a rule. The picker then jumps to the next field that no rule covers, so a whole form takes one key per field (<kbd>Tab</kbd> skips a field, <kbd>Esc</kbd> stops). After that, **Fill all open tabs** (<kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd>) fills those fields on every open tab of that site, with no picking.
 
@@ -230,7 +234,7 @@ It asks for `tabs`, `scripting` and access to http/https pages because filling f
 
 ```bash
 npm install
-npm test            # 91 tests in jsdom, no browser needed
+npm test            # 93 tests in jsdom, no browser needed
 npm run test:e2e    # real Chrome; set CHROME_PATH to Chrome for Testing or Chromium
 npm run serve       # test pages at http://localhost:8765/pages/index.html
 ```

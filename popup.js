@@ -761,10 +761,11 @@
       const li = mk('li');
       const txt = mk('span', 'mem-txt');
       txt.append(mk('b', '', m.label && !/^Unlabelled/.test(m.label) ? m.label : 'Field without a name'), mk('span', 'mem-arrow', '→'), document.createTextNode(r ? ruleName(r) : 'deleted rule'));
+      if (String(m.scope || '').startsWith('*.')) txt.append(mk('span', 'mem-scope', 'all ' + m.scope));
       txt.title = txt.textContent;
       const b = mk('button', 'link danger', 'Forget'); b.type = 'button';
       b.setAttribute('aria-label', 'Forget this remembered field');
-      b.addEventListener('click', async () => { await S.removeFieldMapping(host, m.key); refreshForgetButton(); setStatus('Forgot that field. It will not fill by itself any more.', 'ok'); });
+      b.addEventListener('click', async () => { await S.removeFieldMapping(m.scope || host, m.key); refreshForgetButton(); setStatus('Forgot that field. It will not fill by itself any more.', 'ok'); });
       li.append(txt, b);
       ul.appendChild(li);
     });

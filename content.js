@@ -37,10 +37,17 @@
   /** Rule for a field: a field the user assigned by hand wins; otherwise smart matching by name. */
   function resolveField(el, signals, compiled, remembered, fpCache) {
     if (remembered && remembered.size) {
-      const rid = remembered.get(DFA.detector.fingerprintOf(el, fpCache));
+      let rid = remembered.get(DFA.detector.fingerprintOf(el, fpCache));
+      // A field remembered for a whole family of sites (all *.mn.co): its texts may name the site, so fall back to
+      // the field's kind, but only when this is the one fillable field of that kind on the page.
+      if (!rid && remembered.loose && remembered.loose.size) {
+        const lk = DFA.detector.looseKeyOf(el);
+        const lr = remembered.loose.get(lk);
+        if (lr && looseIsUnique(el, lk, fpCache)) rid = lr;
+      }
       const c = rid && compiled.find((x) => x.rule.id === rid);
       if (c) {
-        return { kind: 'match', match: { rule: c.rule, score: 1000, tier: 'exact', method: 'remembered', methodLabel: 'Field you assigned',
+        return { kind: 'match', match: { rule: c.rule, score: 1000, tier: 'exact', method: 'remembered', methodLabel: 'Field you assigned', acrossSites: !!(remembered.across && remembered.across.has(rid)),
           explanation: 'You told the extension to use this rule for this field.', term: c.rule.nameText, fieldText: '', source: 'remembered' } };
       }
     }
@@ -48,7 +55,27 @@
   }
   function rememberedMap(opts, hosts) {
     const list = Array.isArray(opts.fieldmap) ? opts.fieldmap : DFA.storage.mapForHosts(state.fieldmap, hosts);
-    return new Map(list.map((x) => [x.key, x.ruleId]));
+    const m = new Map(list.map((x) => [x.key, x.ruleId]));
+    m.across = new Set(list.filter((x) => String(x.scope || '').startsWith('*.')).map((x) => x.ruleId));
+    m.loose = new Map(list.filter((x) => x.loose && String(x.scope || '').startsWith('*.')).map((x) => [x.loose, x.ruleId]));
+    return m;
+  }
+  /** Is el the only fillable field on the page with this loose key? (cached per scan) */
+  function looseIsUnique(el, lk, cache) {
+    const ck = '__loose__';
+    let counts = cache && cache.get(ck);
+    if (!counts) {
+      counts = new Map();
+      try {
+        DFA.detector.collectFields(root.document).forEach((f) => {
+          if (f.el === root.document.body || !DFA.detector.isVisible(f.el)) return;
+          const k = DFA.detector.looseKeyOf(f.el);
+          counts.set(k, (counts.get(k) || 0) + 1);
+        });
+      } catch (e) { /* ignore */ }
+      if (cache) cache.set(ck, counts);
+    }
+    return counts.get(lk) === 1;
   }
 
   /**
@@ -235,7 +262,7 @@
     const r = DFA.filler.fillField(t.el, t.kind, String(opts.value == null ? '' : opts.value), 'replace');
     lastResult.set(t.el, { status: r.status, reason: r.reason });
     if (state.observer) { try { state.observer.takeRecords(); } catch (e) { /* ignore */ } }
-    return { editable: true, kind: t.kind, status: r.status, reason: r.reason || '', label, key: DFA.detector.fingerprintOf(t.el) };
+    return { editable: true, kind: t.kind, status: r.status, reason: r.reason || '', label, key: DFA.detector.fingerprintOf(t.el), loose: DFA.detector.looseKeyOf(t.el) };
   }
 
   /* ---------------- keyboard picker (Alt+Shift+K) ---------------- */
@@ -274,6 +301,13 @@
     li.on .tag { color: var(--marker-ink); }
     .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--soft); }
     .rem { display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12px; color: var(--ink); min-width: 0; }
+    .rem-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .scope { all: unset; box-sizing: border-box; max-width: 150px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 999px; background: var(--card);
+      font: 600 11px/1.3 inherit; font-family: inherit; color: var(--ink); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .scope:hover { border-color: var(--muted); }
+    .scope[aria-pressed="true"] { background: var(--marker); border-color: var(--marker); color: var(--marker-ink); }
+    .scope:disabled { opacity: .45; cursor: default; }
+    .scope:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
     .rem span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .box { width: 14px; height: 14px; flex: none; border: 1.5px solid var(--muted); border-radius: 3px; display: grid; place-items: center; }
     .rem[aria-checked="true"] .box { background: var(--ink); border-color: var(--ink); }
@@ -385,14 +419,17 @@
 
     const signals = DFA.detector.getFieldSignals(t.el);
     const label = DFA.detector.getDisplayLabel(t.el, signals);
-    let suggested = '', rememberedHere = false;
+    let suggested = '', rememberedHere = false, rememberedHereAcross = false;
     try {
       const res = resolveField(t.el, signals, DFA.matcher.compileRules(rules), rememberedMap({}, hosts), new Map());
       if (res.kind === 'match') { suggested = res.match.rule.id; rememberedHere = res.match.method === 'remembered'; }
+      rememberedHereAcross = rememberedHere && res.match.acrossSites;
     } catch (e) { /* no suggestion */ }
 
     let active = Math.max(0, rules.findIndex((r) => r.id === suggested));
     let remember = state.settings.rememberField !== false;
+    const family = DFA.storage.familyOf(topHost);
+    let across = !!(family && state.settings.rememberAcross);
 
     const box = mk('div', 'picker');
     box.setAttribute('role', 'listbox');
@@ -417,13 +454,24 @@
     const foot = mk('div', 'foot');
     const rem = mk('div', 'rem');
     rem.setAttribute('role', 'checkbox');
-    rem.append(mk('span', 'box'), mk('span', '', 'Remember on ' + (DFA.storage.normalizeDomain(topHost) || 'this site')));
+    const remText = mk('span', '');
+    rem.append(mk('span', 'box'), remText);
     rem.addEventListener('click', () => {
       remember = !remember; paint();
       DFA.storage.setSettings({ rememberField: remember }).catch(() => {});
     });
+    // "this site" / "every *.mn.co site": one pick then covers every sister site.
+    const scopeBtn = mk('button', 'scope');
+    scopeBtn.type = 'button';
+    scopeBtn.title = family ? 'Switch between remembering for this site only and for every site ending in .' + family : '';
+    scopeBtn.addEventListener('click', () => {
+      across = !across; paint();
+      DFA.storage.setSettings({ rememberAcross: across }).catch(() => {});
+    });
     const hint = mk('span', 'keys'); hint.append(mk('kbd', '', '1–9'), mk('kbd', '', '↵'));
-    foot.append(rem, hint);
+    const remRow = mk('div', 'rem-row'); remRow.append(rem);
+    if (family) remRow.append(scopeBtn);
+    foot.append(remRow, hint);
     box.append(head, list, foot);
     // Clicking inside the picker must not move the cursor out of the field.
     box.addEventListener('mousedown', (e) => e.preventDefault());
@@ -433,6 +481,11 @@
       const cur = list.children[active];
       if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
       rem.setAttribute('aria-checked', String(remember));
+      remText.textContent = 'Remember on';
+      scopeBtn.textContent = across ? 'all *.' + family : (DFA.storage.normalizeDomain(topHost) || 'this site');
+      scopeBtn.setAttribute('aria-pressed', String(across));
+      scopeBtn.disabled = !remember;
+      if (!family) remText.textContent = 'Remember on ' + (DFA.storage.normalizeDomain(topHost) || 'this site');
     }
     function place() {
       const r = t.el.getBoundingClientRect();
@@ -460,9 +513,9 @@
       const ok = out.status === 'filled' || out.status === 'replaced' || out.status === 'unchanged';
       if (!ok) { showToast('The site did not accept the value' + (out.reason ? ' (' + out.reason + ')' : '') + '.', 'err'); return; }
       let msg = (out.status === 'unchanged' ? 'Already set to ' : 'Filled with ') + name + '.';
-      if (remember && out.key && rule.id !== suggested) {
-        DFA.storage.addFieldMapping(topHost, out.key, rule.id, out.label).catch(() => {});
-        msg += ' Remembered.';
+      if (remember && out.key && (rule.id !== suggested || (across && rememberedHere && !rememberedHereAcross))) {
+        DFA.storage.addFieldMapping(topHost, out.key, rule.id, out.label, { family: across, loose: out.loose }).catch(() => {});
+        msg += across ? ' Remembered for every *.' + family + ' site.' : ' Remembered.';
       }
       // Keep going: jump to the next field that still has no rule, so a whole form is one key per field.
       if (walkTo(t.el, hosts)) { showToast(msg + ' Next field…'); return; }

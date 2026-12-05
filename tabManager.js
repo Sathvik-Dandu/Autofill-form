@@ -220,7 +220,7 @@
     const r = out && out[0] && out[0].result;
     if (!r || r.missing || !r.editable) return { ok: false, code: 'no-response', host };
     const ok = r.status === 'filled' || r.status === 'replaced' || r.status === 'unchanged';
-    return { ok, code: ok ? 'filled' : 'failed', status: r.status, reason: r.reason, label: r.label, key: r.key, host };
+    return { ok, code: ok ? 'filled' : 'failed', status: r.status, reason: r.reason, label: r.label, key: r.key, loose: r.loose, host };
   }
 
   /** Best effort: load the content scripts into tabs that were open before install/update (enables auto-fill there). */
