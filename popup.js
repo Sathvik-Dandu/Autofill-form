@@ -16,6 +16,15 @@
   const WANTS_IMPORT = QS.get('import') === '1';
   const WANTS_EXPORT = QS.get('export') || '';
 
+  // After an extension reload, a copy of this page that is still open (pinned panel, side panel) is cut off from
+  // Chrome and every storage call fails. Say so once instead of throwing errors.
+  window.addEventListener('unhandledrejection', (e) => {
+    const m = String((e.reason && e.reason.message) || e.reason || '');
+    if (!/context invalidated|extension was reloaded/i.test(m)) return;
+    e.preventDefault();
+    try { setStatus('The extension was reloaded. Close this and open the assistant again.', 'warn'); } catch (err) { /* ignore */ }
+  });
+
   const el = {
     autoToggle: $('autoToggle'), editorTitle: $('editorTitle'), cancelEdit: $('cancelEdit'),
     fieldName: $('fieldName'), fieldValue: $('fieldValue'), scopeGlobal: $('scopeGlobal'), scopeSite: $('scopeSite'),

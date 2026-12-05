@@ -1,6 +1,6 @@
 ## Automated tests (jsdom + simulated chrome.* APIs)
 
-**93 passed, 0 failed, 93 total**
+**94 passed, 0 failed, 94 total**
 
 ### Unit – matching & helpers
 
@@ -109,6 +109,7 @@
 | M04 | Website-specific rules only affect their own domain; global applies everywhere; site beats global | ✅ PASS |
 | M05 | Repeated bulk runs are idempotent across tabs (no duplicate insertion) | ✅ PASS |
 | M06 | background.js: overlapping bulk requests are rejected as busy; empty rule set reports honestly | ✅ PASS |
+| O02 | Pinned panel after an extension reload: the cut-off copy removes its panel, a fresh copy takes over and draws a working one | ✅ PASS |
 | M07 | No tabs / only internal tabs: reports zero discovered (no fake success) | ✅ PASS |
 
 ### Popup UI

@@ -101,7 +101,7 @@
 
   function area() {
     const c = root.chrome;
-    if (!c || !c.storage || !c.storage.local) throw new Error('chrome.storage.local is not available');
+    if (!c || !c.storage || !c.storage.local) throw new Error('The extension was reloaded. Close this and open the assistant again.');
     return c.storage.local;
   }
   async function readKey(key, fallback) {

@@ -129,7 +129,7 @@ async function showOverlay(tabId) {
   const tab = tabId != null ? await chrome.tabs.get(tabId).catch(() => null) : await workingTab();
   if (!tab || !DFA.tabs.isHttp(tab.url) || DFA.tabs.isProtectedUrl(tab.url)) return { ok: false, error: 'Chrome does not allow extensions on this page' };
   try {
-    const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => !!globalThis.__DFA_LOADED__ });
+    const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: (() => { const l = globalThis.__DFA_LOADED__; return !!l && (typeof l !== 'object' || l.alive()); }) });
     if (!r || !r.result) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: DFA.tabs.CONTENT_FILES });
   } catch (e) { return { ok: false, error: 'this page cannot be scripted' }; }
   const K = DFA.storage.KEYS.OVERLAY;

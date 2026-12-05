@@ -1076,6 +1076,24 @@ test('M06', 'background.js: overlapping bulk requests are rejected as busy; empt
   });
 });
 
+test('O02', 'Pinned panel after an extension reload: the cut-off copy removes its panel, a fresh copy takes over and draws a working one', async () => {
+  const store = makeStore({ dfa_settings: { autoFill: false }, dfa_rules: [R('Company', 'ACME')], dfa_overlay: { open: true, minimized: false } });
+  const p = await openHtml('<input id="x">', { store });
+  await sleep(40);
+  assert.strictEqual(p.d.querySelectorAll('dfa-assistant-ui').length, 1, 'panel drawn');
+  const H = require('./harness.js');
+  // what Chrome does on reload: the old script loses its connection
+  p.w.chrome.runtime.id = undefined;
+  await sleep(2200);
+  assert.strictEqual(p.d.querySelectorAll('dfa-assistant-ui').length, 0, 'dead panel removed without a click');
+  // the reloaded extension injects a fresh copy into the same page
+  H.loadExt(p.w, store);
+  await sleep(60);
+  assert.strictEqual(p.d.querySelectorAll('dfa-assistant-ui').length, 1, 'fresh copy draws the panel again');
+  assert.ok(p.w.__DFA_LOADED__.alive(), 'fresh copy is the live one');
+  p.close();
+});
+
 test('M07', 'No tabs / only internal tabs: reports zero discovered (no fake success)', async () => {
   await withBrowser(async (b) => {
     await b.addTab(null, 'x', { url: 'chrome://settings' });

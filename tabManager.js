@@ -23,7 +23,7 @@
   function pageFocus(opts) {
     return typeof globalThis.__DFA_FOCUS__ === 'function' ? globalThis.__DFA_FOCUS__(opts) : { missing: true };
   }
-  function pageIsLoaded() { return !!globalThis.__DFA_LOADED__; }
+  function pageIsLoaded() { const l = globalThis.__DFA_LOADED__; return !!l && (typeof l !== 'object' || l.alive()); }
 
   const isHttp = (url) => /^https?:\/\//i.test(url || '');
   function hostOf(url) { try { return new URL(url).hostname; } catch (e) { return ''; } }

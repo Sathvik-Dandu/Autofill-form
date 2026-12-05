@@ -13,8 +13,14 @@
 (function (root) {
   'use strict';
 
-  if (root.__DFA_LOADED__) return;          // guard: never attach listeners/observers twice
-  root.__DFA_LOADED__ = true;
+  // Guard: never attach listeners/observers twice. A copy left over from before an extension reload is cut off
+  // from Chrome (its buttons and storage calls fail), so it is shut down and replaced instead of kept.
+  const prevCopy = root.__DFA_LOADED__;
+  if (prevCopy && (typeof prevCopy !== 'object' || prevCopy.alive())) return;
+  if (prevCopy && prevCopy.kill) { try { prevCopy.kill(); } catch (e) { /* ignore */ } }
+  root.__DFA_LOADED__ = { alive: () => extensionAlive() && !state.dead, kill: () => teardown() };
+  // UI drawn by a dead copy (possibly in another script world) cannot be reached any other way: remove it.
+  try { root.document.querySelectorAll('dfa-assistant-ui').forEach((n) => n.remove()); } catch (e) { /* ignore */ }
 
   const DFA = root.DFA;
   if (!DFA || !DFA.storage || !DFA.matcher || !DFA.detector || !DFA.filler) return;
@@ -598,7 +604,7 @@
     @media (prefers-reduced-motion: reduce) { .ov, .pill { animation: none; transition: none; } }
   `;
 
-  const ov = { state: null, el: null, saveTimer: null };
+  const ov = { state: null, el: null, saveTimer: null, watch: null };
   const OV_W = 400;
 
   function isTopFrame() { try { return root.top === root; } catch (e) { return false; } }
@@ -607,7 +613,8 @@
     ov.state = Object.assign({}, ov.state || {}, patch);
     clearTimeout(ov.saveTimer);
     ov.saveTimer = setTimeout(() => {
-      try { root.chrome.storage.local.set({ [DFA.storage.KEYS.OVERLAY]: ov.state }); } catch (e) { /* context gone */ }
+      try { Promise.resolve(root.chrome.storage.local.set({ [DFA.storage.KEYS.OVERLAY]: ov.state })).catch(() => teardown()); }
+      catch (e) { teardown(); }
     }, 120);
   }
 
@@ -621,7 +628,8 @@
   function ovRemove() { if (ov.el) { ov.el.remove(); ov.el = null; } }
 
   function ovRender() {
-    if (!isTopFrame() || state.dead) return;
+    if (!isTopFrame()) return;
+    if (state.dead) { ovRemove(); return; }
     const s = ov.state || {};
     const want = s.open ? (s.minimized ? 'pill' : 'panel') : '';
     if (ov.el && ov.el.dataset.kind === want) { if (want === 'panel') ovPlace(); return; }
@@ -636,7 +644,7 @@
       pill.dataset.kind = 'pill';
       pill.title = 'Open Form Assistant';
       pill.append(mk('i'), mk('span', '', 'Form Assistant'), svgIcon('M4 10l4-4 4 4'));
-      pill.addEventListener('click', () => { ovSave({ minimized: false }); ovRender(); });
+      pill.addEventListener('click', () => { if (!stillAlive()) return; ovSave({ minimized: false }); ovRender(); });
       wrap.appendChild(pill);
       ov.el = pill;
       return;
@@ -656,8 +664,8 @@
     frame.src = root.chrome.runtime.getURL('popup.html?view=overlay');
     frame.setAttribute('allow', 'clipboard-write');
     box.append(bar, frame);
-    min.addEventListener('click', () => { ovSave({ minimized: true }); ovRender(); });
-    close.addEventListener('click', () => { ovSave({ open: false }); ovRender(); });
+    min.addEventListener('click', () => { if (!stillAlive()) return; ovSave({ minimized: true }); ovRender(); });
+    close.addEventListener('click', () => { if (!stillAlive()) return; ovSave({ open: false }); ovRender(); });
 
     // drag by the title bar; position is kept as distance from the top-right corner so it survives window resizes
     bar.addEventListener('pointerdown', (e) => {
@@ -714,6 +722,8 @@
         ovRender();
       });
       root.addEventListener('resize', ovPlace);
+      // Notice an extension reload even when nobody clicks, so a dead panel does not linger on the page.
+      ov.watch = setInterval(() => { if (ov.el && !extensionAlive()) teardown(); }, 2000);
     } catch (e) { /* storage unavailable */ }
   }
 
@@ -738,6 +748,18 @@
     state.dead = true;
     if (state.observer) state.observer.disconnect();
     clearTimeout(state.timer);
+    clearInterval(ov.watch);
+    // take the picker and the pinned panel off the page: their buttons would no longer do anything
+    try { closePicker(); } catch (e) { /* ignore */ }
+    try { if (ui.host) ui.host.remove(); } catch (e) { /* ignore */ }
+    ui.host = null; ui.shadow = null; ui.picker = null; ui.toast = null;
+    ov.el = null;
+  }
+  /** Call before acting on a click: if the extension was reloaded, clean up instead of failing silently. */
+  function stillAlive() {
+    if (!state.dead && extensionAlive()) return true;
+    teardown();
+    return false;
   }
 
   function scheduleScan(delay) {
