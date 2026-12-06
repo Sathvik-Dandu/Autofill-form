@@ -126,6 +126,7 @@
       stats.matched++;
       const r = DFA.filler.fillField(f.el, f.kind, match.rule.value, mode);
       lastResult.set(f.el, { status: r.status, reason: r.reason, term: match.term });
+      if (r.status === 'filled' || r.status === 'replaced') state.lastFilled = f.el;
       if (r.status === 'filled') stats.filled++;
       else if (r.status === 'replaced') stats.replaced++;
       else if (r.status === 'unchanged') stats.unchanged++;
@@ -319,6 +320,26 @@
     .rem[aria-checked="true"] .box { background: var(--ink); border-color: var(--ink); }
     .rem[aria-checked="true"] .box::after { content: ""; width: 7px; height: 4px; border: solid var(--card); border-width: 0 0 1.6px 1.6px; transform: translateY(-1px) rotate(-45deg); }
     .keys { display: flex; gap: 3px; flex: none; }
+    .hl { position: fixed; z-index: 2147483646; display: none; pointer-events: none; border: 2px solid var(--marker); border-radius: 8px;
+      box-shadow: 0 0 0 4px rgba(255,216,77,.35); transition: all .06s linear; }
+    .hl.set { display: block; border-color: var(--ink); box-shadow: 0 0 0 4px rgba(22,23,26,.18); }
+    .tip { position: fixed; z-index: 2147483647; left: 50%; top: 14px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center;
+      background: var(--ink); color: var(--card); border-radius: 999px; padding: 8px 8px 8px 16px; font-size: 12.5px; box-shadow: 0 12px 32px -8px rgba(0,0,0,.35);
+      animation: in .16s cubic-bezier(.2,.7,.2,1); white-space: nowrap; }
+    .tip b { font-weight: 650; }
+    .tip span { opacity: .7; }
+    .tip button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.14); font-weight: 600; font-size: 12px; }
+    .card { position: fixed; z-index: 2147483647; width: 300px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+      box-shadow: 0 1px 0 rgba(0,0,0,.04), 0 12px 32px -8px rgba(0,0,0,.28); animation: in .14s cubic-bezier(.2,.7,.2,1); }
+    .card .title { display: block; margin-bottom: 4px; }
+    .card .btnname { display: inline-block; max-width: 100%; margin: 2px 0 8px; padding: 3px 9px; border-radius: 6px; background: var(--soft); border: 1px solid var(--line);
+      font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card p { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+    .card p.warn { color: var(--danger); }
+    .card .acts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+    .card .acts button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line); font-weight: 600; font-size: 12px; }
+    .card .acts button.go { background: var(--ink); color: var(--card); border-color: var(--ink); }
+    .card .acts button:focus-visible { outline: 2px solid var(--marker); outline-offset: 1px; }
     .toast { position: fixed; z-index: 2147483647; right: 16px; bottom: 16px; max-width: 340px; display: flex; gap: 10px; align-items: flex-start;
       background: var(--ink); color: var(--card); border-radius: 8px; padding: 10px 12px; font-size: 12.5px;
       box-shadow: 0 12px 32px -8px rgba(0,0,0,.35); animation: in .16s cubic-bezier(.2,.7,.2,1); }
@@ -327,7 +348,7 @@
     @media (prefers-reduced-motion: reduce) { .picker, .toast { animation: none; } }
   `;
 
-  const ui = { host: null, shadow: null, picker: null, toast: null, toastTimer: null, off: [] };
+  const ui = { host: null, shadow: null, picker: null, toast: null, toastTimer: null, off: [], teach: null };
 
   function uiRoot() {
     if (ui.host && ui.host.isConnected) return ui.shadow;
@@ -573,6 +594,204 @@
     return { ok: true };
   }
 
+  /* ---------------- "then click this button" (Alt+Shift+B to teach it) ---------------- */
+  // You show the extension a button once (Post, Submit…). After Fill all open tabs it clicks the button that looks
+  // the same on each tab: same text or label. If it cannot tell which one, or the button is missing, it does nothing.
+
+  const BTN_SEL = 'button, input[type="submit"], input[type="button"], [role="button"]';
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function isOwn(el) { return !!(ui.host && el && (el === ui.host || (el.getRootNode && el.getRootNode().host === ui.host))); }
+  function buttonCandidates() {
+    const out = [];
+    const seen = new Set();
+    (function walk(node) {
+      node.querySelectorAll(BTN_SEL).forEach((el) => { if (!seen.has(el)) { seen.add(el); out.push(el); } });
+      node.querySelectorAll('*').forEach((el) => { if (el.shadowRoot && el !== ui.host) walk(el.shadowRoot); });
+    })(root.document);
+    return out.filter((el) => !isOwn(el) && DFA.detector.isVisible(el));
+  }
+  function buttonText(el) {
+    const raw = el.tagName === 'INPUT' ? el.value : (el.innerText != null ? el.innerText : el.textContent);
+    return String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  }
+  function buttonSig(el) {
+    const N = DFA.storage.normText;
+    const text = buttonText(el);
+    const aria = (el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+    return { tag: el.tagName.toLowerCase(), type: (el.getAttribute('type') || '').toLowerCase(), text: N(text), aria: N(aria), label: text || aria || 'Button' };
+  }
+  function buttonScore(el, sig) {
+    const s = buttonSig(el);
+    let sc = 0;
+    if (sig.text && s.text === sig.text) sc = 3;
+    else if (sig.aria && (s.aria === sig.aria || s.text === sig.aria)) sc = 2;
+    else if (sig.text && s.aria === sig.text) sc = 2;
+    if (!sc) return 0;
+    if (s.tag === sig.tag) sc += 0.5;
+    if (s.type === sig.type) sc += 0.25;
+    return sc;
+  }
+  /** How deep the closest shared ancestor of a and b is: bigger means nearer (same form beats the page header). */
+  function nearness(a, b) {
+    if (!a || !b) return 0;
+    const depth = new Map();
+    let d = 0;
+    for (let n = b; n; n = n.parentNode || n.host) depth.set(n, d++);
+    let k = 0;
+    for (let n = a; n; n = n.parentNode || n.host, k++) if (depth.has(n)) return 10000 - depth.get(n) - k;
+    return 0;
+  }
+  /** The one button on this page that looks like the remembered one, or why there is none. */
+  function findButton(sig) {
+    const scored = buttonCandidates().map((el) => ({ el, sc: buttonScore(el, sig) })).filter((x) => x.sc >= 2);
+    if (!scored.length) return { el: null, reason: 'not-found' };
+    const top = Math.max(...scored.map((x) => x.sc));
+    let best = scored.filter((x) => x.sc === top);
+    if (best.length > 1 && state.lastFilled && state.lastFilled.isConnected) {
+      best.forEach((x) => { x.near = nearness(x.el, state.lastFilled); });
+      const n = Math.max(...best.map((x) => x.near));
+      best = best.filter((x) => x.near === n);
+    }
+    if (best.length > 1) return { el: null, reason: 'ambiguous', count: best.length };
+    return { el: best[0].el, reason: '' };
+  }
+  const isDisabledButton = (el) => !!el.disabled || el.getAttribute('aria-disabled') === 'true';
+
+  /** probe: is the button here?  click: wait until it is enabled (sites enable Post after typing), then click once. */
+  async function buttonApi(opts) {
+    opts = opts || {};
+    const sig = opts.sig || {};
+    if (opts.action !== 'click') { const b = findButton(sig); return { found: !!b.el, reason: b.reason, label: b.el ? buttonText(b.el) : '' }; }
+    if (state.clickedHref === root.location.href) return { clicked: false, reason: 'already-clicked' };
+    const end = Date.now() + (opts.waitMs == null ? 4000 : opts.waitMs);
+    let b;
+    for (;;) {
+      b = findButton(sig);
+      if (b.el && !isDisabledButton(b.el)) break;
+      if (Date.now() >= end) return { clicked: false, reason: b.el ? 'disabled' : b.reason };
+      await wait(200);
+    }
+    state.clickedHref = root.location.href;   // once per page: running the fill again never posts twice
+    const label = buttonText(b.el);
+    b.el.click();
+    return { clicked: true, label };
+  }
+
+  function endTeach() {
+    if (!ui.teach) return;
+    ui.teach.off.forEach((fn) => fn());
+    ui.teach.nodes.forEach((n) => n.remove());
+    ui.teach = null;
+  }
+
+  /** Teach mode: hover highlights buttons, a click picks one (the page never sees that click). */
+  function teachButton() {
+    if (ui.teach) { endTeach(); return { ok: true, closed: true }; }
+    closePicker();
+    const wrap = uiWrap();
+    const hl = mk('div', 'hl');
+    const tip = mk('div', 'tip');
+    tip.setAttribute('role', 'status');
+    const cancel = mk('button', '', 'Cancel');
+    cancel.type = 'button';
+    tip.append(mk('b', '', 'Click the button to press after filling'), mk('span', '', 'Nothing is sent now'), cancel);
+    wrap.append(hl, tip);
+    ui.teach = { nodes: [hl, tip], off: [] };
+    let picking = true;
+    const pickFrom = (e) => {
+      const path = e.composedPath();
+      if (ui.host && path.includes(ui.host)) return null;
+      for (const n of path) if (n && n.nodeType === 1 && n.matches && n.matches(BTN_SEL)) return n;
+      return null;
+    };
+    const frame = (el) => {
+      const r = el.getBoundingClientRect();
+      Object.assign(hl.style, { display: 'block', left: (r.left - 4) + 'px', top: (r.top - 4) + 'px', width: (r.width + 8) + 'px', height: (r.height + 8) + 'px' });
+    };
+    const onMove = (e) => { if (!picking) return; const b = pickFrom(e); hovered = b; if (b) frame(b); else hl.style.display = 'none'; };
+    let hovered = null;
+    const block = (e) => {
+      if (ui.host && e.composedPath().includes(ui.host)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      // Post buttons are often disabled until you type, and Chrome sends no click to a disabled button: pick on press.
+      if (e.type === 'pointerdown' && e.button === 0) onClick(e);
+    };
+    const onClick = (e) => {
+      if (ui.host && e.composedPath().includes(ui.host)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!picking) return;
+      const b = pickFrom(e) || hovered;
+      if (!b) { showToast('That is not a button. Click a button such as Post or Submit, or press Esc.', 'err'); return; }
+      picking = false;
+      frame(b); hl.classList.add('set');
+      tip.remove();
+      confirmButton(b);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); endTeach(); } };
+    root.addEventListener('mousemove', onMove, true);
+    ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'auxclick', 'dblclick'].forEach((t) => root.addEventListener(t, block, true));
+    root.addEventListener('click', onClick, true);
+    root.addEventListener('keydown', onKey, true);
+    cancel.addEventListener('click', endTeach);
+    ui.teach.off.push(() => {
+      root.removeEventListener('mousemove', onMove, true);
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'auxclick', 'dblclick'].forEach((t) => root.removeEventListener(t, block, true));
+      root.removeEventListener('click', onClick, true);
+      root.removeEventListener('keydown', onKey, true);
+    });
+    if (state.observer) { try { state.observer.takeRecords(); } catch (e) { /* ignore */ } }
+    return { ok: true };
+  }
+
+  function confirmButton(btn) {
+    const topHost = getTopHost();
+    const site = DFA.storage.normalizeDomain(topHost) || 'this site';
+    const family = DFA.storage.familyOf(topHost);
+    let across = !!(family && state.settings.rememberAcross);
+    const sig = buttonSig(btn);
+    const card = mk('div', 'card');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', 'Remember this button');
+    card.append(mk('span', 'title', 'After Fill all open tabs, click'), mk('div', 'btnname', sig.label));
+    const check = findButton(sig);
+    card.append(mk('p', check.el === btn ? '' : 'warn', check.el === btn
+      ? 'It looks for a button with this text on each tab and clicks it only after the fields there were filled.'
+      : 'This page has more than one button like this. It will only click where it can tell which one is meant.'));
+    let scopeBtn = null;
+    if (family) {
+      const row = mk('div', 'rem-row');
+      scopeBtn = mk('button', 'scope');
+      scopeBtn.type = 'button';
+      const paintScope = () => { scopeBtn.textContent = across ? 'all *.' + family : site; scopeBtn.setAttribute('aria-pressed', String(across)); };
+      scopeBtn.addEventListener('click', () => { across = !across; paintScope(); DFA.storage.setSettings({ rememberAcross: across }).catch(() => {}); });
+      paintScope();
+      row.append(mk('span', '', 'On'), scopeBtn);
+      card.append(row);
+    }
+    const acts = mk('div', 'acts');
+    const no = mk('button', '', 'Cancel'); no.type = 'button';
+    const yes = mk('button', 'go', 'Remember button'); yes.type = 'button';
+    acts.append(no, yes);
+    card.append(acts);
+    no.addEventListener('click', endTeach);
+    yes.addEventListener('click', async () => {
+      try {
+        await DFA.storage.setButton(topHost, sig, { family: across });
+        endTeach();
+        showToast('Saved. After Fill all open tabs it clicks "' + sig.label + '" on ' + (across ? 'every *.' + family + ' site' : site) + '.');
+      } catch (e) { showToast(String(e && e.message || e), 'err'); }
+    });
+    uiWrap().appendChild(card);
+    ui.teach.nodes.push(card);
+    const r = btn.getBoundingClientRect();
+    const vw = root.innerWidth, vh = root.innerHeight, h = card.offsetHeight || 170;
+    const top = r.bottom + 10 + h < vh ? r.bottom + 10 : Math.max(8, r.top - h - 10);
+    card.style.top = top + 'px';
+    card.style.left = Math.max(8, Math.min(r.left, vw - 308)) + 'px';
+    yes.focus();
+  }
+
   /* ---------------- pinned panel (view mode "Pinned on page") ---------------- */
   // A floating copy of the assistant drawn over the website itself, so clicking the page never hides it.
   // Only the top frame draws it. Open/minimised/position live in storage, so every tab shows the same state.
@@ -730,6 +949,7 @@
   function onMessage(msg, sender, sendResponse) {
     if (!msg || state.dead) return false;
     if (msg.type === 'DFA_PICKER') { sendResponse(openPicker()); return false; }
+    if (msg.type === 'DFA_TEACH_BUTTON') { sendResponse(teachButton()); return false; }
     if (msg.type === 'DFA_TOAST') {
       sendResponse({ ok: true });
       showToast(msg.code === 'blocked' ? (BLOCKED_TEXT[msg.blocked] || 'That field is protected.') : NO_FOCUS_TEXT, 'err');
@@ -750,7 +970,7 @@
     clearTimeout(state.timer);
     clearInterval(ov.watch);
     // take the picker and the pinned panel off the page: their buttons would no longer do anything
-    try { closePicker(); } catch (e) { /* ignore */ }
+    try { closePicker(); endTeach(); } catch (e) { /* ignore */ }
     try { if (ui.host) ui.host.remove(); } catch (e) { /* ignore */ }
     ui.host = null; ui.shadow = null; ui.picker = null; ui.toast = null;
     ov.el = null;
@@ -823,7 +1043,8 @@
   root.__DFA_RUN__ = runFill;
   root.__DFA_FOCUS__ = focusApi;
   root.__DFA_DIAG__ = diagnose;
-  root.__DFA_MSG__ = onMessage;     // isolated world only; used by the tests
+  root.__DFA_MSG__ = onMessage;
+  root.__DFA_BTN__ = buttonApi;     // isolated world only; used by the tests
   DFA.engine = { runFill, state, autoScan, getTopHost };
   initAuto();
 })(typeof globalThis !== 'undefined' ? globalThis : this);

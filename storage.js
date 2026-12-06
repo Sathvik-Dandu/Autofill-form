@@ -10,8 +10,8 @@
 (function (root) {
   'use strict';
 
-  const KEYS = { RULES: 'dfa_rules', SETTINGS: 'dfa_settings', DRAFT: 'dfa_draft', FIELDMAP: 'dfa_fieldmap', WORKSPACES: 'dfa_workspaces', ACTIVE_WS: 'dfa_active_workspace', OVERLAY: 'dfa_overlay' };
-  const DEFAULT_SETTINGS = { autoFill: true, viewMode: 'popup', rememberField: true, rememberAcross: false };
+  const KEYS = { RULES: 'dfa_rules', SETTINGS: 'dfa_settings', DRAFT: 'dfa_draft', FIELDMAP: 'dfa_fieldmap', WORKSPACES: 'dfa_workspaces', ACTIVE_WS: 'dfa_active_workspace', OVERLAY: 'dfa_overlay', BUTTONS: 'dfa_buttons' };
+  const DEFAULT_SETTINGS = { autoFill: true, viewMode: 'popup', rememberField: true, rememberAcross: false, autoClick: true, clickDelaySec: 3 };
   const VIEW_MODES = ['popup', 'panel', 'window'];
 
   /* ---------- pure helpers (no chrome.* needed) ---------- */
@@ -314,6 +314,55 @@
     });
   }
 
+  /* ---- remembered buttons: "after filling, click this button" (one per site or per family of sites) ---- */
+
+  function cleanButtonSig(sig) {
+    const t = (v, n) => String(v == null ? '' : v).slice(0, n);
+    sig = sig || {};
+    return { tag: t(sig.tag, 20), type: t(sig.type, 20), text: t(sig.text, 80), aria: t(sig.aria, 80), label: t(sig.label, 60) };
+  }
+  async function getButtons() {
+    const m = await readKey(KEYS.BUTTONS, {});
+    return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
+  }
+  /** The button remembered for a site: its own entry first, then the closest family entry ("*.mn.co"). Pure. */
+  function buttonForHosts(map, hosts) {
+    for (const h of hosts || []) {
+      const k = normalizeDomain(h);
+      if (k && map && map[k]) return Object.assign({ scope: k }, map[k]);
+    }
+    for (const h of hosts || []) {
+      const parts = normalizeDomain(h).split('.');
+      for (let i = 1; i <= parts.length - 2; i++) {
+        const k = '*.' + parts.slice(i).join('.');
+        if (map && map[k]) return Object.assign({ scope: k }, map[k]);
+      }
+    }
+    return null;
+  }
+  function setButton(host, sig, opts) {
+    opts = opts || {};
+    return enqueue(async () => {
+      const site = normalizeDomain(host);
+      const fam = opts.family ? familyOf(host) : null;
+      const k = fam ? '*.' + fam : site;
+      const clean = cleanButtonSig(sig);
+      if (!k || !(clean.text || clean.aria)) throw new Error('Cannot remember this button (it has no text or label).');
+      const map = await getButtons();
+      if (fam) delete map[site];
+      map[k] = { sig: clean, at: Date.now() };
+      await writeKey(KEYS.BUTTONS, map);
+      return k;
+    });
+  }
+  function removeButton(key) {
+    return enqueue(async () => {
+      const map = await getButtons();
+      delete map[mapKey(key)];
+      await writeKey(KEYS.BUTTONS, map);
+    });
+  }
+
   /* ---- workspaces: named sets of rules you can save, load, export to a file and import in any Chrome profile ---- */
   const WORKSPACE_FORMAT = 'dynamic-form-assistant/workspace';
 
@@ -475,7 +524,8 @@
     KEYS, DEFAULT_SETTINGS, VIEW_MODES,
     normText, parseTerms, normalizeDomain, hostMatchesDomain, rulesForHosts, ruleKey, validateRuleInput,
     getRules, getSettings, setSettings, upsertRule, deleteRule, moveRule, clearRules, getDraft, setDraft,
-    getFieldMap, mapForHosts, addFieldMapping, familyOf, mapKey, removeFieldMapping, clearFieldMap,
+    getFieldMap, mapForHosts, addFieldMapping, familyOf, mapKey,
+    getButtons, buttonForHosts, setButton, removeButton, removeFieldMapping, clearFieldMap,
     getWorkspaces, getActiveWorkspace, saveWorkspace, loadWorkspace, renameWorkspace, deleteWorkspace,
     workspaceToFile, parseWorkspaceFile, importWorkspace, sanitizeRules,
   };

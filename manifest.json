@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Dynamic Form Assistant",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "Define field-name → value rules once, then fill or replace matching form fields across all your open tabs. Never submits anything.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -63,6 +63,12 @@
         "default": "Alt+Shift+K"
       },
       "description": "Fill the field your cursor is in (opens the rule picker)"
+    },
+    "teach-button": {
+      "suggested_key": {
+        "default": "Alt+Shift+B"
+      },
+      "description": "Choose the button to click after filling (Post, Submit…)"
     }
   },
   "web_accessible_resources": [

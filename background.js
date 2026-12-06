@@ -17,6 +17,12 @@ async function runBulkFill() {
     if (!rules.length) return { ok: false, error: 'No rules saved yet. Add a rule first.' };
     const fieldmap = await DFA.storage.getFieldMap();
     const report = await DFA.tabs.fillAllTabs({ rules, fieldmap, mode: 'replace', concurrency: 4, onProgress: broadcast });
+    const s = await DFA.storage.getSettings();
+    if (s.autoClick !== false) {
+      const buttons = await DFA.storage.getButtons();
+      const delay = Math.max(0, Math.min(60, Number(s.clickDelaySec) || 0));
+      await DFA.tabs.clickAfterFill(report, { buttons, delayMs: delay * 1000, onProgress: broadcast });
+    }
     return { ok: true, report };
   })();
   currentJob = job;
@@ -56,6 +62,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === 'DFA_OVERLAY_SHOW') {
     showOverlay(msg.tabId).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
+    return true;
+  }
+  if (msg.type === 'DFA_TEACH_BUTTON') {
+    teachButtonOn(msg.tabId).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
     return true;
   }
   if (msg.type === 'DFA_JOB_STATUS') {
@@ -107,8 +117,22 @@ async function openPickerForFocusedField() {
   send(0, { type: 'DFA_TOAST', code: found.blocked ? 'blocked' : 'no-focus', blocked: found.blocked });
 }
 
+/** Button shortcut / "Choose button": start teach mode in the top frame of the tab. */
+async function teachButtonOn(tabId) {
+  const tab = tabId != null ? await chrome.tabs.get(tabId).catch(() => null) : await workingTab();
+  if (!tab || !DFA.tabs.isHttp(tab.url) || DFA.tabs.isProtectedUrl(tab.url)) return { ok: false, error: 'Chrome does not allow extensions on this page' };
+  const send = () => chrome.tabs.sendMessage(tab.id, { type: 'DFA_TEACH_BUTTON' }, { frameId: 0 }).catch(() => null);
+  let res = await send();
+  if (!res) {
+    try { await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: DFA.tabs.CONTENT_FILES }); } catch (e) { return { ok: false, error: 'this page cannot be scripted' }; }
+    res = await send();
+  }
+  return res || { ok: false, error: 'the page did not respond' };
+}
+
 chrome.commands.onCommand.addListener(async (command) => {
   if (command === 'fill-focused-field') { openPickerForFocusedField(); return; }
+  if (command === 'teach-button') { teachButtonOn().then((r) => { if (!r.ok) flashBadge('!', false); }); return; }
   if (command !== 'fill-all-open-tabs') return;
   const res = await runBulkFill();
   let text = '!';

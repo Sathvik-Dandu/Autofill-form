@@ -23,6 +23,9 @@
   function pageFocus(opts) {
     return typeof globalThis.__DFA_FOCUS__ === 'function' ? globalThis.__DFA_FOCUS__(opts) : { missing: true };
   }
+  function pageButton(opts) {
+    return typeof globalThis.__DFA_BTN__ === 'function' ? globalThis.__DFA_BTN__(opts) : { missing: true };
+  }
   function pageIsLoaded() { const l = globalThis.__DFA_LOADED__; return !!l && (typeof l !== 'object' || l.alive()); }
 
   const isHttp = (url) => /^https?:\/\//i.test(url || '');
@@ -167,6 +170,72 @@
     return report;
   }
 
+  const CLICK_REASONS = {
+    'not-found': 'the remembered button is not on this page',
+    ambiguous: 'several buttons look the same, so none was clicked',
+    disabled: 'the button stayed disabled (the site did not accept the filled values)',
+    'already-clicked': 'it was already clicked on this page',
+    'several-frames': 'the button appears in more than one part of the page',
+    'not-filled': 'not every field was filled',
+    'nothing-new': 'nothing new was filled (the form already had these values)',
+    'no-response': 'the page did not respond',
+  };
+
+  /** Find the remembered button in one tab (all frames) and click it in the one frame that has it. */
+  async function clickInTab(tabId, sig, waitMs) {
+    const scripting = root.chrome.scripting;
+    const probe = await scripting.executeScript({ target: { tabId, allFrames: true }, func: pageButton, args: [{ action: 'probe', sig }] });
+    const hits = (probe || []).filter((r) => r.result && r.result.found);
+    if (hits.length !== 1) {
+      const why = hits.length ? 'several-frames' : ((probe || []).map((r) => r.result && r.result.reason).find((x) => x && x !== 'not-found') || 'not-found');
+      return { clicked: false, reason: why };
+    }
+    const out = await scripting.executeScript({ target: { tabId, frameIds: [hits[0].frameId] }, func: pageButton, args: [{ action: 'click', sig, waitMs }] });
+    return (out && out[0] && out[0].result) || { clicked: false, reason: 'no-response' };
+  }
+
+  /**
+   * After a bulk fill: click the remembered button on every tab whose fields were all filled, one tab at a time,
+   * with a pause between tabs. Adds report.clicks and a note on each tab that was skipped.
+   */
+  async function clickAfterFill(report, o) {
+    const opts = Object.assign({ waitMs: 4000, delayMs: 3000 }, o || {});
+    const buttons = opts.buttons || {};
+    if (!Object.keys(buttons).length) return report;
+    const todo = [];
+    let skipped = 0;
+    for (const t of report.tabs) {
+      if (t.status !== 'ok') continue;
+      const b = root.DFA.storage.buttonForHosts(buttons, [t.host]);
+      if (!b || !b.sig) continue;
+      const st = t.stats;
+      let why = '';
+      if (st.failed || st.ambiguous) why = 'not-filled';
+      else if (!(st.filled + st.replaced)) why = 'nothing-new';
+      if (why) { skipped++; t.click = { clicked: false, reason: why }; t.notes.push('Button not clicked: ' + CLICK_REASONS[why] + '.'); continue; }
+      todo.push({ t, sig: b.sig });
+    }
+    report.clicks = { planned: todo.length, done: 0, clicked: 0, skipped, delaySec: Math.round(opts.delayMs / 1000) };
+    if (!todo.length) return report;
+    report.clicking = true;
+    const emit = () => { if (typeof opts.onProgress === 'function') { try { opts.onProgress(JSON.parse(JSON.stringify(report))); } catch (e) { /* ignore */ } } };
+    emit();
+    for (let i = 0; i < todo.length; i++) {
+      const { t, sig } = todo[i];
+      if (i > 0 && opts.delayMs > 0) await sleep(opts.delayMs);
+      let r;
+      try { r = await clickInTab(t.tabId, sig, opts.waitMs); } catch (e) { r = { clicked: false, reason: 'no-response' }; }
+      t.click = r;
+      if (r.clicked) report.clicks.clicked++;
+      else { report.clicks.skipped++; t.notes.push('Button not clicked: ' + (CLICK_REASONS[r.reason] || r.reason || 'unknown reason') + '.'); }
+      report.clicks.done++;
+      emit();
+    }
+    report.clicking = false;
+    emit();
+    return report;
+  }
+
   /** Read-only report of every field in every frame of one tab and how the saved rules match it. */
   async function diagnoseTab(tabId, rules, fieldmap) {
     const scripting = root.chrome.scripting;
@@ -240,7 +309,7 @@
     return injected;
   }
 
-  const api = { diagnoseTab, fillFocused, findFocusedFrame, fillAllTabs, processTab, runInTab, classifyError, injectIntoOpenTabs, isHttp, isProtectedUrl, CONTENT_FILES };
+  const api = { clickAfterFill, clickInTab, diagnoseTab, fillFocused, findFocusedFrame, fillAllTabs, processTab, runInTab, classifyError, injectIntoOpenTabs, isHttp, isProtectedUrl, CONTENT_FILES };
   root.DFA = root.DFA || {};
   root.DFA.tabs = api;
   if (typeof module === 'object' && module.exports) module.exports = api;

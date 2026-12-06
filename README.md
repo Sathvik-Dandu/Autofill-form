@@ -13,7 +13,7 @@ It never submits anything and never opens or reloads a page.
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-16171a?style=flat-square)
 ![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-16171a?style=flat-square)
 ![No dependencies](https://img.shields.io/badge/runtime_deps-0-16171a?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-94_passing-2f7d4f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-98_passing-2f7d4f?style=flat-square)
 
 </div>
 
@@ -25,7 +25,17 @@ It never submits anything and never opens or reloads a page.
 
 ---
 
-## What's new in 1.6
+## What's new in 1.7
+
+**Fill, then press the button.** Show the extension the button once (Post, Submit, Send) and **Fill all open tabs** clicks it on every tab after filling.
+
+1. On one of the forms, press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> (or **choose the button** in the assistant) and click the button. That click is caught, so nothing is sent. A disabled Post button works too.
+2. Pick **this site** or **all *.mn.co** and press **Remember button**.
+3. From then on, after <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd> fills your tabs, it clicks the button with the same text on each one, one tab at a time with a pause between them (3 s by default, set next to the switch).
+
+It clicks only on a tab where every matching field was filled with something new, waits up to 4 s for a disabled button to turn on, and clicks at most once per page load, so running the fill again never posts twice. When several buttons look the same it prefers the one in the form it just filled, and if it still cannot tell, it clicks nothing. Every skipped tab gets a reason in the report. Auto-fill never clicks anything.
+
+### 1.6
 
 **One pick for a whole family of sites.** Sites that share a platform, like every Mighty Networks community on `*.mn.co`, can share a remembered field. In the picker, click the site name next to **Remember on** so it reads **all *.mn.co**, then pick the rule once. From then on **Fill all open tabs** (<kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd>) fills that field on every `*.mn.co` tab you have open, including networks you have never visited. If the field's placeholder names the community, it still matches, as long as it is the only field of its kind on the page; with two look-alike fields nothing is guessed.
 
@@ -82,13 +92,14 @@ Changed your description? Press **Edit**, change the value, then **Update and fi
 |---|---|
 | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd> | Open the rule picker on the field that has your cursor |
 | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd> | Fill / replace in all open tabs (result shows on the toolbar badge) |
+| <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> | Choose the button to click after filling (Post, Submit…) |
 | <kbd>Ctrl</kbd> <kbd>Enter</kbd> | In the Value box: save and fill |
 
 Inside the picker: <kbd>1</kbd>–<kbd>9</kbd> picks a rule by its number, <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Enter</kbd> fills, <kbd>Esc</kbd> closes.
 Pressing the shortcut again also closes it. Any other key closes it and goes to the page as normal.
 
 `Alt+Shift+K` was chosen because Chrome, Windows and the big web apps (Gmail, Google Docs, Notion, GitHub) don't use it.
-You can change both shortcuts at `chrome://extensions/shortcuts`; the assistant always shows the keys you actually set.
+You can change the shortcuts at `chrome://extensions/shortcuts`; the assistant always shows the keys you actually set.
 
 ### Workspaces
 
@@ -234,7 +245,7 @@ It asks for `tabs`, `scripting` and access to http/https pages because filling f
 
 ```bash
 npm install
-npm test            # 94 tests in jsdom, no browser needed
+npm test            # 98 tests in jsdom, no browser needed
 npm run test:e2e    # real Chrome; set CHROME_PATH to Chrome for Testing or Chromium
 npm run serve       # test pages at http://localhost:8765/pages/index.html
 ```

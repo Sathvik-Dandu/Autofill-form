@@ -1094,6 +1094,93 @@ test('O02', 'Pinned panel after an extension reload: the cut-off copy removes it
   p.close();
 });
 
+test('B01', 'Buttons: remembered per site or per family; the site\'s own entry wins; forget works', async () => {
+  const store = makeStore();
+  globalThis.chrome = chromeFor(store);
+  await S.setButton('fernazer-xyz.mn.co', { tag: 'button', text: 'post', label: 'Post' }, { family: true });
+  let map = await S.getButtons();
+  assert.ok(map['*.mn.co'] && S.buttonForHosts(map, ['other.mn.co']).sig.text === 'post');
+  await S.setButton('special.mn.co', { tag: 'button', text: 'publish', label: 'Publish' });
+  map = await S.getButtons();
+  assert.strictEqual(S.buttonForHosts(map, ['special.mn.co']).sig.text, 'publish', 'own entry first');
+  assert.strictEqual(S.buttonForHosts(map, ['unrelated.example']), null);
+  await assert.rejects(S.setButton('x.example', { tag: 'button', text: '', aria: '' }), /no text/);
+  await S.removeButton('*.mn.co');
+  assert.ok(!(await S.getButtons())['*.mn.co']);
+});
+
+test('B02', 'Teach mode: hovering and clicking a page button never triggers it; Remember saves it for the whole family', async () => {
+  const store = makeStore({ dfa_settings: { autoFill: false, rememberAcross: true }, dfa_rules: [R('Intro', 'Hi')] });
+  const p = await openHtml('<form id="f"><textarea id="t"></textarea><button id="post" type="submit">Post</button></form>', { store, url: 'https://fernazer-xyz.mn.co/feed', ext: false });
+  const orig = p.w.Element.prototype.attachShadow;
+  p.w.Element.prototype.attachShadow = function (o) { return orig.call(this, Object.assign({}, o, { mode: 'open' })); };
+  require('./harness.js').loadExt(p.w, store);
+  await sleep(30);
+  let submits = 0, clicks = 0;
+  p.d.getElementById('f').addEventListener('submit', (e) => { e.preventDefault(); submits++; });
+  p.d.getElementById('post').addEventListener('click', () => { clicks++; });
+  const r = await new Promise((res) => p.w.__DFA_MSG__({ type: 'DFA_TEACH_BUTTON' }, {}, res));
+  assert.ok(r.ok);
+  p.d.getElementById('post').click();
+  assert.strictEqual(clicks + submits, 0, 'the page never saw the teaching click');
+  const sh = p.d.querySelector('dfa-assistant-ui').shadowRoot;
+  const yes = [...sh.querySelectorAll('.card button')].find((b) => /Remember/.test(b.textContent));
+  assert.ok(yes, 'confirm card shown');
+  assert.ok(/all \*\.mn\.co/.test(sh.querySelector('.card .scope').textContent));
+  yes.click();
+  await sleep(40);
+  assert.strictEqual(store.data.dfa_buttons['*.mn.co'].sig.label, 'Post');
+  assert.ok(!sh.querySelector('.card'), 'teach mode closed');
+  p.d.getElementById('post').click();
+  assert.strictEqual(clicks, 1, 'page clicks work normally again');
+  p.close();
+});
+
+test('B03', 'Clicking: waits for a disabled Post to enable, clicks once per page, picks the button in the filled form, refuses to guess', async () => {
+  const rule = R('Intro', 'Hello all');
+  const store = makeStore({ dfa_settings: { autoFill: false }, dfa_rules: [rule] });
+  const p = await openHtml('<header><button>Post</button></header><form id="f"><label for="t">Intro</label><textarea id="t"></textarea><button id="post" disabled>Post</button></form>', { store });
+  await sleep(30);
+  let clicks = 0;
+  p.d.getElementById('post').addEventListener('click', () => clicks++);
+  p.d.getElementById('t').addEventListener('input', () => setTimeout(() => { p.d.getElementById('post').disabled = false; }, 300));
+  const sig = { tag: 'button', type: '', text: 'post', aria: '', label: 'Post' };
+  assert.strictEqual((await p.w.__DFA_BTN__({ action: 'probe', sig })).reason, 'ambiguous', 'two Post buttons and nothing filled yet');
+  p.w.__DFA_RUN__({ mode: 'replace' });
+  assert.ok((await p.w.__DFA_BTN__({ action: 'probe', sig })).found, 'the one in the filled form is chosen');
+  const r = await p.w.__DFA_BTN__({ action: 'click', sig, waitMs: 2000 });
+  assert.ok(r.clicked && clicks === 1, 'clicked after it became enabled');
+  const again = await p.w.__DFA_BTN__({ action: 'click', sig, waitMs: 100 });
+  assert.ok(!again.clicked && again.reason === 'already-clicked' && clicks === 1, 'never twice on one page');
+  const none = await p.w.__DFA_BTN__({ action: 'probe', sig: { tag: 'button', text: 'submit listing', aria: '' } });
+  assert.strictEqual(none.reason, 'not-found');
+  p.close();
+});
+
+test('B04', 'After Fill all: clicks only on fully filled tabs, one by one, and notes why others were skipped', async () => {
+  const T = require('../tabManager.js');
+  const calls = [];
+  globalThis.chrome = Object.assign(chromeFor(makeStore()), {
+    scripting: { executeScript: async ({ target, args }) => {
+      calls.push(target.tabId + ':' + args[0].action);
+      if (args[0].action === 'probe') return [{ frameId: 0, result: { found: target.tabId !== 3, reason: target.tabId === 3 ? 'not-found' : '' } }];
+      return [{ frameId: 0, result: { clicked: true, label: 'Post' } }];
+    } },
+  });
+  const st = (o) => Object.assign({ matched: 1, filled: 0, replaced: 0, unchanged: 0, skipped: 0, unmatched: 0, failed: 0, ambiguous: 0, smart: 0 }, o);
+  const tab = (id, host, stats) => ({ tabId: id, host, status: 'ok', stats: st(stats), notes: [] });
+  const report = { tabs: [tab(1, 'a.mn.co', { filled: 1 }), tab(2, 'b.mn.co', { filled: 1, failed: 1 }), tab(3, 'c.mn.co', { filled: 1 }), tab(4, 'd.mn.co', { unchanged: 1 }), tab(5, 'other.example', { filled: 1 })] };
+  const buttons = { '*.mn.co': { sig: { tag: 'button', text: 'post', label: 'Post' } } };
+  await T.clickAfterFill(report, { buttons, delayMs: 0 });
+  assert.deepStrictEqual(calls, ['1:probe', '1:click', '3:probe'], 'only fully filled tabs with a remembered button');
+  assert.strictEqual(report.clicks.clicked, 1);
+  assert.strictEqual(report.clicks.skipped, 3);
+  assert.ok(/not every field/.test(report.tabs[1].notes[0]));
+  assert.ok(/not on this page/.test(report.tabs[2].notes[0]));
+  assert.ok(/nothing new/.test(report.tabs[3].notes[0]));
+  assert.strictEqual(report.tabs[4].notes.length, 0, 'sites without a remembered button are left alone');
+});
+
 test('M07', 'No tabs / only internal tabs: reports zero discovered (no fake success)', async () => {
   await withBrowser(async (b) => {
     await b.addTab(null, 'x', { url: 'chrome://settings' });

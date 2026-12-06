@@ -350,3 +350,13 @@ html[data-view="overlay"] .logo { width: 22px; height: 22px; }
 .ws-paste textarea { font: 11.5px/1.4 var(--mono); min-height: 72px; }
 .ws-paste-actions { display: flex; gap: 6px; margin-top: 6px; }
 .ws-item-actions { flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; }
+
+/* ---- after filling: click a remembered button ---- */
+.after { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-strong); }
+.after-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.after .hint { margin: 6px 0 0; }
+.pause { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.pause input { width: 44px; padding: 3px 6px; font-size: 12px; text-align: right; }
+.btn-list { margin-top: 6px; }
+.btn-list:empty { display: none; }
+.btn-list .mem-btn { display: inline-block; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 5px; font-weight: 600; }

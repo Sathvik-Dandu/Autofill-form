@@ -116,13 +116,14 @@
     shortcut.split('+').forEach((k) => node.appendChild(mk('kbd', '', mac ? k.replace('Alt', '⌥').replace('Shift', '⇧').replace('Ctrl', '⌃').replace('Command', '⌘') : k)));
   }
   async function showShortcuts() {
-    const fallback = { 'fill-all-open-tabs': 'Alt+Shift+F', 'fill-focused-field': 'Alt+Shift+K' };
+    const fallback = { 'fill-all-open-tabs': 'Alt+Shift+F', 'fill-focused-field': 'Alt+Shift+K', 'teach-button': 'Alt+Shift+B' };
     const found = Object.assign({}, fallback);
     try {
       if (chrome.commands && chrome.commands.getAll) (await chrome.commands.getAll()).forEach((c) => { if (c.name in found) found[c.name] = c.shortcut || ''; });
     } catch (e) { /* use defaults */ }
     keysInto($('fillAllKeys'), found['fill-all-open-tabs']);
     keysInto($('fillFieldKeys'), found['fill-focused-field']);
+    keysInto($('teachKeys'), found['teach-button']);
     $('keyWarn').classList.toggle('hidden', !!found['fill-focused-field']);
     state.fieldShortcut = found['fill-focused-field'];
   }
@@ -656,6 +657,7 @@
     el.bar.classList.remove('hidden');
     el.barFill.style.width = (p.discovered ? Math.round((p.finishedTabs / p.discovered) * 100) : 100) + '%';
     if (!p.finished) setStatus('Processing… ' + p.finishedTabs + ' of ' + p.discovered + ' tabs done.');
+    else if (p.clicking && p.clicks) setStatus('Clicking buttons… ' + p.clicks.done + ' of ' + p.clicks.planned + ' tabs' + (p.clicks.delaySec ? ' (' + p.clicks.delaySec + ' s pause between tabs)' : '') + '.');
   }
 
   function renderProblems(p) {
@@ -684,6 +686,7 @@
     if (p.totals.smart) text += ' ' + p.totals.smart + ' matched by similar field names (check with Diagnose).';
     if (p.totals.ambiguous) text += ' ' + p.totals.ambiguous + ' field' + (p.totals.ambiguous === 1 ? '' : 's') + ' matched several rules and ' + (p.totals.ambiguous === 1 ? 'was' : 'were') + ' left alone.';
     if (bad) text += ' ' + bad + ' tab' + (bad === 1 ? '' : 's') + ' could not be processed.';
+    if (p.clicks && (p.clicks.clicked || p.clicks.skipped)) text += ' Clicked the button on ' + p.clicks.clicked + ' tab' + (p.clicks.clicked === 1 ? '' : 's') + (p.clicks.skipped ? ', skipped ' + p.clicks.skipped + ' (see below)' : '') + '.';
     if (p.totals.matched === 0 && p.ok > 0) return { kind: 'warn', text: text + ' No fields matched your rules. Check the field names against the form labels, placeholders or name attributes.' };
     return { kind: bad || p.totals.failed || p.totals.ambiguous ? 'warn' : 'ok', text };
   }
@@ -780,6 +783,51 @@
     });
   }
 
+  /* ---------------- after filling: click a remembered button ---------------- */
+
+  async function renderButtons() {
+    let map = {};
+    try { map = await S.getButtons(); } catch (e) { /* ignore */ }
+    const ul = $('btnList');
+    ul.textContent = '';
+    Object.keys(map).sort().forEach((k) => {
+      const b = map[k];
+      const li = mk('li');
+      const txt = mk('span', 'mem-txt');
+      txt.append(mk('span', 'mem-btn', (b.sig && b.sig.label) || 'Button'), mk('span', 'mem-arrow', 'on'), document.createTextNode(k.startsWith('*.') ? 'every ' + k + ' site' : k));
+      txt.title = txt.textContent;
+      const f = mk('button', 'link danger', 'Forget'); f.type = 'button';
+      f.setAttribute('aria-label', 'Forget this button');
+      f.addEventListener('click', async () => { await S.removeButton(k); renderButtons(); setStatus('Forgot that button. Nothing is clicked there any more.', 'ok'); });
+      li.append(txt, f);
+      ul.appendChild(li);
+    });
+  }
+  async function startTeachButton() {
+    const tab = await activeTab();
+    let res = null;
+    try { res = await chrome.runtime.sendMessage({ type: 'DFA_TEACH_BUTTON', tabId: tab && tab.id }); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+    if (res && res.ok) {
+      if (VIEW === 'popup') window.close();
+      else setStatus('Now click the button on the page (Post, Submit…). Esc cancels.', 'ok');
+    } else setStatus('Could not start: ' + ((res && res.error) || 'open the form page first') + '.', 'err');
+  }
+  function wireAfterFill(settings) {
+    $('autoClick').checked = settings.autoClick !== false;
+    $('clickDelay').value = String(settings.clickDelaySec == null ? 3 : settings.clickDelaySec);
+    $('autoClick').addEventListener('change', async () => {
+      await S.setSettings({ autoClick: $('autoClick').checked });
+      setStatus($('autoClick').checked ? 'After filling, remembered buttons are clicked.' : 'Buttons are no longer clicked after filling.', 'ok');
+    });
+    $('clickDelay').addEventListener('change', async () => {
+      const n = Math.max(0, Math.min(60, Math.round(Number($('clickDelay').value) || 0)));
+      $('clickDelay').value = String(n);
+      await S.setSettings({ clickDelaySec: n });
+    });
+    $('teachBtn').addEventListener('click', startTeachButton);
+    renderButtons();
+  }
+
   /* ---------------- diagnostics ---------------- */
 
   /** Draw the plain-English report (no selectors/ids: those go to the console). */
@@ -874,6 +922,7 @@
     await detectActiveDomain();
     const settings = await S.getSettings();
     el.autoToggle.checked = !!settings.autoFill;
+    wireAfterFill(settings);
     $('rememberField').checked = settings.rememberField !== false;
     paintView(settings.viewMode || 'popup');
     await showShortcuts();
@@ -973,6 +1022,7 @@
       if (area !== 'local') return;
       if (changes[S.KEYS.RULES]) reloadRules();
       if (changes[S.KEYS.FIELDMAP]) refreshForgetButton();
+      if (changes[S.KEYS.BUTTONS]) renderButtons();
       if (changes[S.KEYS.WORKSPACES] || changes[S.KEYS.ACTIVE_WS]) reloadWorkspaces();
       if (changes[S.KEYS.SETTINGS]) {
         const s = Object.assign({}, S.DEFAULT_SETTINGS, changes[S.KEYS.SETTINGS].newValue || {});
