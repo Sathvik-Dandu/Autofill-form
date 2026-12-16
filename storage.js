@@ -11,7 +11,7 @@
   'use strict';
 
   const KEYS = { RULES: 'dfa_rules', SETTINGS: 'dfa_settings', DRAFT: 'dfa_draft', FIELDMAP: 'dfa_fieldmap', WORKSPACES: 'dfa_workspaces', ACTIVE_WS: 'dfa_active_workspace', OVERLAY: 'dfa_overlay', BUTTONS: 'dfa_buttons' };
-  const DEFAULT_SETTINGS = { autoFill: true, viewMode: 'popup', rememberField: true, rememberAcross: false, autoClick: true, clickDelaySec: 3, buttonNames: '' };
+  const DEFAULT_SETTINGS = { autoFill: true, viewMode: 'popup', rememberField: true, rememberAcross: false, autoClick: true, clickDelaySec: 3, buttonNames: '', buttonScope: 'any', rememberButton: true };
   const VIEW_MODES = ['popup', 'panel', 'window'];
 
   /* ---------- pure helpers (no chrome.* needed) ---------- */
@@ -338,6 +338,21 @@
     });
     return out.slice(0, 30);
   }
+  /** Add a picked button to the "Button names" list, which applies to every site. */
+  function addButtonName(sig) {
+    return enqueue(async () => {
+      const name = sig && (sig.text || sig.aria) ? String(sig.label || sig.text || sig.aria).replace(/[,;<>\n]+/g, ' ').trim() : sig && sig.id ? '#' + sig.id : '';
+      const entry = parseButtonNames(name)[0];
+      if (!entry) throw new Error('This button has no text, label or id to remember it by.');
+      const s = await getSettings();
+      const have = parseButtonNames(s.buttonNames);
+      if (!have.some((x) => (entry.idOnly ? x.idOnly && x.id === entry.id : x.text === entry.text))) {
+        const cur = String(s.buttonNames || '').replace(/[\s,]+$/, '');
+        await writeKey(KEYS.SETTINGS, Object.assign({}, s, { buttonNames: cur ? cur + ', ' + name : name }));
+      }
+      return name;
+    });
+  }
   async function getButtons() {
     const m = await readKey(KEYS.BUTTONS, {});
     return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
@@ -542,7 +557,7 @@
     normText, parseTerms, normalizeDomain, hostMatchesDomain, rulesForHosts, ruleKey, validateRuleInput,
     getRules, getSettings, setSettings, upsertRule, deleteRule, moveRule, clearRules, getDraft, setDraft,
     getFieldMap, mapForHosts, addFieldMapping, familyOf, mapKey,
-    parseButtonNames, getButtons, buttonForHosts, setButton, removeButton, removeFieldMapping, clearFieldMap,
+    parseButtonNames, addButtonName, getButtons, buttonForHosts, setButton, removeButton, removeFieldMapping, clearFieldMap,
     getWorkspaces, getActiveWorkspace, saveWorkspace, loadWorkspace, renameWorkspace, deleteWorkspace,
     workspaceToFile, parseWorkspaceFile, importWorkspace, sanitizeRules,
   };

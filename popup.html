@@ -9,10 +9,9 @@
 <body>
   <header class="top">
     <div class="brand">
-      <img src="icons/icon48.png" alt="" class="logo" width="26" height="26">
+      <img src="icons/icon48.png" alt="" class="logo" width="24" height="24">
       <div class="brand-text">
         <h1>Form Assistant</h1>
-        <p class="sub">Rules in, forms filled</p>
       </div>
     </div>
     <div class="top-tools">
@@ -38,156 +37,201 @@
     </div>
   </header>
 
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button type="button" role="tab" id="tab-rules" aria-controls="p-rules" data-tab="rules" aria-selected="true">Rules <span id="ruleCount" class="count">0</span></button>
+    <button type="button" role="tab" id="tab-buttons" aria-controls="p-buttons" data-tab="buttons" aria-selected="false" tabindex="-1">Buttons <span id="btnCount" class="count">0</span></button>
+    <button type="button" role="tab" id="tab-workspaces" aria-controls="p-workspaces" data-tab="workspaces" aria-selected="false" tabindex="-1">Workspaces <span id="wsCount" class="count">0</span></button>
+    <button type="button" role="tab" id="tab-report" aria-controls="p-report" data-tab="report" aria-selected="false" tabindex="-1">Report <span id="reportDot" class="dot hidden"><span class="sr">needs attention</span></span></button>
+  </nav>
+
   <main>
-    <section class="card" id="editor" aria-labelledby="editorTitle">
-      <div class="card-head">
-        <h2 id="editorTitle">New rule</h2>
-        <button id="cancelEdit" class="link hidden" type="button">Cancel edit</button>
-      </div>
-
-      <label for="fieldName">Field name</label>
-      <input id="fieldName" type="text" autocomplete="off" spellcheck="false"
-             placeholder="Company Name, Business Name, Organization" aria-describedby="aliasHelp">
-      <div id="aliasPreview" class="alias-preview" aria-live="polite"></div>
-      <p id="aliasHelp" class="hint">Separate other names for the same field with commas. Commas inside the value are kept.</p>
-
-      <label for="fieldValue">Value</label>
-      <textarea id="fieldValue" rows="3" spellcheck="false" placeholder="Digital Connect"></textarea>
-
-      <div class="scope">
-        <div class="seg" role="radiogroup" aria-label="Where this rule applies">
-          <input type="radio" name="scope" id="scopeGlobal" value="global" checked>
-          <label for="scopeGlobal">Every site</label>
-          <input type="radio" name="scope" id="scopeSite" value="site">
-          <label for="scopeSite">One site</label>
+    <!-- ======================== Rules ======================== -->
+    <div class="pane" role="tabpanel" id="p-rules" aria-labelledby="tab-rules">
+      <section class="editor" id="editor" aria-labelledby="editorTitle">
+        <div class="head">
+          <h2 id="editorTitle">New rule</h2>
+          <button id="cancelEdit" class="link hidden" type="button">Cancel edit</button>
+          <button id="closeEditor" class="icon-btn" type="button" aria-label="Close the editor" title="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         </div>
-        <input id="domain" type="text" class="hidden" autocomplete="off" spellcheck="false"
-               placeholder="example.com" aria-label="Website domain">
-      </div>
-
-      <div id="formError" class="error hidden" role="alert"></div>
-
-      <div class="btn-row">
-        <button id="addFill" class="btn primary" type="button">Save and fill open tabs</button>
-        <button id="saveOnly" class="btn" type="button">Save</button>
-      </div>
-    </section>
-
-    <section class="card" id="bulk" aria-label="Fill open tabs">
-      <button id="fillAll" class="btn marker wide" type="button">
-        <span>Fill / replace in all open tabs</span>
-        <span class="kbd-row" id="fillAllKeys" aria-hidden="true"></span>
-      </button>
-      <p id="statusLine" class="status-line" role="status" aria-live="polite">Ready.</p>
-      <div class="bar hidden" id="bar"><div id="barFill"></div></div>
-      <dl class="stats" id="stats">
-        <div><dt>Tabs found</dt><dd id="stTabs">0</dd></div>
-        <div><dt>Processed</dt><dd id="stOk">0</dd></div>
-        <div><dt>Blocked</dt><dd id="stBad">0</dd></div>
-        <div><dt>Matched</dt><dd id="stMatched">0</dd></div>
-        <div><dt>Filled</dt><dd id="stFilled">0</dd></div>
-        <div><dt>Replaced</dt><dd id="stReplaced">0</dd></div>
-        <div><dt>Already set</dt><dd id="stSame">0</dd></div>
-        <div><dt>Left as is</dt><dd id="stLeft">0</dd></div>
-        <div><dt>No rule</dt><dd id="stNoRule">0</dd></div>
-      </dl>
-      <div class="after" id="afterFill">
-        <div class="after-row">
-          <label class="remember"><input type="checkbox" id="autoClick" checked> Then press the button</label>
-          <label class="pause" title="Pause between tabs, so sites do not see many posts at once">pause <input id="clickDelay" type="number" min="0" max="60" step="1" value="3" inputmode="numeric"> s</label>
-        </div>
-        <label for="buttonNames">Button names</label>
-        <input id="buttonNames" type="text" autocomplete="off" spellcheck="false" placeholder="Post Now, Submit, #publish-btn" aria-describedby="btnHelp">
-        <p id="btnHelp" class="hint">The text on the button, or its id with a #. Separate with commas: the first one found on each tab is pressed, on any site. Or press <span class="kbd-row" id="teachKeys"></span> to <button id="teachBtn" class="link" type="button">choose the button</button> on the page.</p>
-        <ul id="btnList" class="mem-list btn-list"></ul>
-      </div>
-      <button id="diagnose" class="diag-btn" type="button">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
-        <span>Diagnose current tab</span>
-        <span class="diag-sub">why wasn't a field filled?</span>
-      </button>
-      <div id="diag" class="diag hidden">
-        <div class="diag-head">
-          <span class="diag-title">Report</span>
-          <span class="diag-actions">
-            <button id="copyDiag" class="link" type="button">Copy</button>
-            <button id="closeDiag" class="link" type="button">Close</button>
-          </span>
-        </div>
-        <div id="diagView" class="dg"></div>
-        <pre id="diagText" class="hidden"></pre>
-      </div>
-      <details id="problems" class="hidden">
-        <summary id="problemsSummary">Problems</summary>
-        <ul id="problemList"></ul>
-      </details>
-    </section>
-
-    <section class="card" id="wsCard" aria-labelledby="wsTitle">
-      <div class="card-head">
-        <h2 id="wsTitle">Workspace</h2>
-        <button id="wsToggle" class="link" type="button" aria-expanded="false" aria-controls="wsBody">All workspaces <span id="wsCount" class="count">0</span></button>
-      </div>
-      <div class="ws-current">
-        <div class="ws-name-wrap">
-          <span id="wsName" class="ws-name">Unsaved rules</span>
-          <span id="wsState" class="ws-state"></span>
-        </div>
-        <div class="ws-actions">
-          <button id="wsSave" class="btn small" type="button">Save</button>
-          <button id="wsSaveAs" class="btn small" type="button">Save as new</button>
-        </div>
-      </div>
-      <form id="wsForm" class="ws-form hidden" autocomplete="off">
-        <label for="wsInput" class="sr">Workspace name</label>
-        <input id="wsInput" type="text" maxlength="60" spellcheck="false" placeholder="Workspace name, e.g. Directory listings">
-        <button class="btn small primary-sm" type="submit" id="wsFormOk">Save</button>
-        <button class="btn small" type="button" id="wsFormCancel">Cancel</button>
-      </form>
-      <div id="wsBody" class="ws-body hidden">
-        <ul id="wsList" class="ws-list"></ul>
-        <p id="wsEmpty" class="empty">No saved workspaces yet. Save your current rules to start one.</p>
-        <div class="ws-foot">
-          <button id="wsImport" class="btn small" type="button">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>
-            Import file
-          </button>
-          <button id="wsPaste" class="btn small" type="button">Paste text</button>
-          <span class="hint">Save keeps a workspace in this profile only. To use it in another Chrome or Brave profile, Export a file (or Copy) here and Import (or Paste) there.</span>
-          <input id="wsFile" type="file" accept=".json,application/json" class="hidden">
-        </div>
-        <form id="wsPasteForm" class="ws-paste hidden" autocomplete="off">
-          <label for="wsPasteText">Paste the copied workspace</label>
-          <textarea id="wsPasteText" rows="4" spellcheck="false" placeholder='{ "format": "dynamic-form-assistant/workspace", … }'></textarea>
-          <div class="ws-paste-actions">
-            <button class="btn small primary-sm" type="submit">Import</button>
-            <button class="btn small" type="button" id="wsPasteCancel">Cancel</button>
+        <label for="fieldName">Field name</label>
+        <input id="fieldName" type="text" autocomplete="off" spellcheck="false"
+               placeholder="Company Name, Business Name, Organization" aria-describedby="aliasHelp">
+        <div id="aliasPreview" class="alias-preview" aria-live="polite"></div>
+        <p id="aliasHelp" class="hint">Separate other names for the same field with commas.</p>
+        <label for="fieldValue">Value</label>
+        <textarea id="fieldValue" rows="2" spellcheck="false" placeholder="Digital Connect"></textarea>
+        <div class="scope">
+          <div class="seg" role="radiogroup" aria-label="Where this rule applies">
+            <input type="radio" name="scope" id="scopeGlobal" value="global" checked>
+            <label for="scopeGlobal">Every site</label>
+            <input type="radio" name="scope" id="scopeSite" value="site">
+            <label for="scopeSite">One site</label>
           </div>
-        </form>
-      </div>
-    </section>
+          <input id="domain" type="text" class="hidden" autocomplete="off" spellcheck="false"
+                 placeholder="example.com" aria-label="Website domain">
+        </div>
+        <div id="formError" class="error hidden" role="alert"></div>
+        <div class="btn-row">
+          <button id="saveOnly" class="btn solid" type="button">Save</button>
+          <button id="addFill" class="btn" type="button">Save and fill open tabs</button>
+        </div>
+      </section>
 
-    <section class="card" id="rulesCard" aria-labelledby="rulesTitle">
-      <div class="card-head">
-        <h2 id="rulesTitle">Saved rules <span id="ruleCount" class="count">0</span></h2>
-        <button id="clearAll" class="link danger" type="button">Clear all</button>
-      </div>
-      <div class="focus-help">
-        <p>Fields with no name? Click into the first one, press <span class="kbd-row" id="fillFieldKeys"></span> and pick a rule. It then jumps to the next unnamed field (Tab skips). Teach a site once and Fill all open tabs fills those fields on every tab of that site. Same field on many sister sites (like every *.mn.co community)? Switch the picker to "all *.mn.co" before picking.</p>
-        <p id="keyWarn" class="key-warn hidden">The shortcut is not set in Chrome. <button id="setKeys" class="link" type="button">Set it on the shortcuts page</button></p>
-        <div class="focus-foot">
-          <label class="remember"><input type="checkbox" id="rememberField" checked> Remember picked fields on that site</label>
+      <section id="rulesCard" aria-labelledby="rulesTitle">
+        <div class="head">
+          <h2 id="rulesTitle">Your rules</h2>
+          <button id="clearAll" class="link danger" type="button">Delete all</button>
+          <button id="newRule" class="btn small" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>New rule</button>
+        </div>
+        <ol id="ruleList" class="rules"></ol>
+        <p id="emptyRules" class="empty">No rules yet. Give a field name and the value to fill in, then save.</p>
+      </section>
+
+      <details class="fold" id="unnamed">
+        <summary>Fields without a name</summary>
+        <div class="fold-body">
+          <p>Click into the first one on the page, press <span class="kbd-row" id="fillFieldKeys"></span> and pick a rule. The picker moves to the next one by itself (Tab skips). For sister sites such as every *.mn.co community, switch the picker to “all *.mn.co” before you pick.</p>
+          <p id="keyWarn" class="key-warn hidden">The shortcut is not set in Chrome. <button id="setKeys" class="link" type="button">Set it on the shortcuts page</button></p>
+          <label class="check"><input type="checkbox" id="rememberField" checked> Remember the fields I pick</label>
+          <div id="memWrap" class="mem hidden">
+            <h3 id="memHead">Remembered on this site</h3>
+            <ul id="memList" class="mem-list"></ul>
+          </div>
           <button id="forgetFields" class="link danger hidden" type="button"></button>
         </div>
-        <div id="memWrap" class="mem hidden">
-          <div class="mem-head" id="memHead">Remembered on this site</div>
-          <ul id="memList" class="mem-list"></ul>
+      </details>
+    </div>
+
+    <!-- ======================== Buttons ======================== -->
+    <div class="pane" role="tabpanel" id="p-buttons" aria-labelledby="tab-buttons" hidden>
+      <section aria-labelledby="pickTitle">
+        <h2 id="pickTitle">Press a button on every tab</h2>
+        <p class="lead">Pick it once on any page. Your other open tabs are checked for the same button, and you press them all together.</p>
+        <button id="teachBtn" class="btn solid wide" type="button">
+          <span class="with-icon"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 6.5 13 9l-2.8 1.2L9 13 6.5 6.5ZM6 2.5v1.2M2.5 6h1.2M3.5 3.5l.9.9M8.5 3.5l-.9.9"/></svg>Pick a button on this page</span>
+          <span class="kbd-row" id="teachKeys"></span>
+        </button>
+      </section>
+
+      <section id="afterFill" aria-labelledby="afterTitle">
+        <div class="head">
+          <h2 id="afterTitle">After every fill</h2>
+          <label class="switch" title="Press these buttons after Fill all open tabs">
+            <input type="checkbox" id="autoClick" checked>
+            <span class="track"><span class="thumb"></span></span>
+            <span class="switch-label" id="autoClickLabel">On</span>
+          </label>
         </div>
+        <label for="buttonNames">Press these buttons</label>
+        <input id="buttonNames" type="text" autocomplete="off" spellcheck="false" placeholder="Post Now, Submit, #publish-btn" aria-describedby="btnHelp">
+        <p id="btnHelp" class="hint">The text on the button, or its id with a #. The first one found on each filled tab is pressed, on any site.</p>
+        <ul id="btnList" class="mem-list btn-list"></ul>
+        <label class="pause">Wait <input id="clickDelay" type="number" min="0" max="60" step="1" value="3" inputmode="numeric"> seconds between tabs</label>
+      </section>
+
+      <section id="scanCard" aria-labelledby="scanTitle">
+        <div class="head">
+          <h2 id="scanTitle">Open tabs</h2>
+          <button id="scanBtn" class="btn small" type="button">Check tabs</button>
+        </div>
+        <p id="scanNote" class="hint" role="status">See which open tabs have one of your buttons, and press them without filling anything.</p>
+        <ul id="scanList" class="scan"></ul>
+        <button id="pressBtn" class="btn solid wide hidden" type="button">Press</button>
+      </section>
+    </div>
+
+    <!-- ======================== Workspaces ======================== -->
+    <div class="pane" role="tabpanel" id="p-workspaces" aria-labelledby="tab-workspaces" hidden>
+      <div id="wsCard">
+        <section aria-labelledby="wsTitle">
+          <h2 id="wsTitle">Current workspace</h2>
+          <div class="ws-current">
+            <div class="ws-name-wrap">
+              <span id="wsName" class="ws-name">Unsaved rules</span>
+              <span id="wsState" class="ws-state"></span>
+            </div>
+            <div class="ws-actions">
+              <button id="wsSave" class="btn small" type="button">Save</button>
+              <button id="wsSaveAs" class="btn small" type="button">Save as new</button>
+            </div>
+          </div>
+          <form id="wsForm" class="ws-form hidden" autocomplete="off">
+            <label for="wsInput" class="sr">Workspace name</label>
+            <input id="wsInput" type="text" maxlength="60" spellcheck="false" placeholder="Workspace name, e.g. Directory listings">
+            <button class="btn small solid" type="submit" id="wsFormOk">Save</button>
+            <button class="btn small" type="button" id="wsFormCancel">Cancel</button>
+          </form>
+        </section>
+        <section id="wsBody" aria-labelledby="wsAllTitle">
+          <h2 id="wsAllTitle">Saved workspaces</h2>
+          <ul id="wsList" class="ws-list"></ul>
+          <p id="wsEmpty" class="empty">None yet. Save your current rules to switch back to them later.</p>
+        </section>
+        <section aria-labelledby="wsMoveTitle">
+          <h2 id="wsMoveTitle">From another browser</h2>
+          <p class="hint">Workspaces stay in this profile. To move one, export or copy it there, then bring it in here.</p>
+          <div class="ws-foot">
+            <button id="wsImport" class="btn small" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>Import file</button>
+            <button id="wsPaste" class="btn small" type="button">Paste text</button>
+            <input id="wsFile" type="file" accept=".json,application/json" class="hidden" aria-label="Workspace file">
+          </div>
+          <form id="wsPasteForm" class="ws-paste hidden" autocomplete="off">
+            <label for="wsPasteText">Paste the copied workspace</label>
+            <textarea id="wsPasteText" rows="4" spellcheck="false" placeholder='{ "format": "dynamic-form-assistant/workspace", … }'></textarea>
+            <div class="btn-row">
+              <button class="btn small solid" type="submit">Import</button>
+              <button class="btn small" type="button" id="wsPasteCancel">Cancel</button>
+            </div>
+          </form>
+        </section>
       </div>
-      <ol id="ruleList" class="rules"></ol>
-      <p id="emptyRules" class="empty">No rules yet. Add your first one above.</p>
-    </section>
+    </div>
+
+    <!-- ======================== Report ======================== -->
+    <div class="pane" role="tabpanel" id="p-report" aria-labelledby="tab-report" hidden>
+      <section aria-labelledby="diagTitle">
+        <h2 id="diagTitle">Why wasn't a field filled?</h2>
+        <button id="diagnose" class="btn wide" type="button">
+          <span class="with-icon"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>Diagnose current tab</span>
+        </button>
+        <div id="diag" class="diag hidden">
+          <div id="diagView" class="dg"></div>
+          <pre id="diagText" class="hidden"></pre>
+          <div class="diag-actions">
+            <button id="copyDiag" class="link" type="button">Copy report</button>
+            <button id="closeDiag" class="link" type="button">Close</button>
+          </div>
+        </div>
+      </section>
+      <section id="bulk" aria-labelledby="lastTitle">
+        <h2 id="lastTitle">Last fill</h2>
+        <details id="problems" class="hidden">
+          <summary id="problemsSummary">Problems</summary>
+          <ul id="problemList"></ul>
+        </details>
+        <dl class="stats" id="stats">
+          <div><dt>Tabs found</dt><dd id="stTabs">0</dd></div>
+          <div><dt>Tabs processed</dt><dd id="stOk">0</dd></div>
+          <div><dt>Tabs blocked</dt><dd id="stBad">0</dd></div>
+          <div><dt>Fields matched</dt><dd id="stMatched">0</dd></div>
+          <div><dt>Filled</dt><dd id="stFilled">0</dd></div>
+          <div><dt>Replaced</dt><dd id="stReplaced">0</dd></div>
+          <div><dt>Already correct</dt><dd id="stSame">0</dd></div>
+          <div><dt>Left as is</dt><dd id="stLeft">0</dd></div>
+          <div><dt>No rule</dt><dd id="stNoRule">0</dd></div>
+        </dl>
+      </section>
+    </div>
   </main>
+
+  <footer class="dock">
+    <div class="bar hidden" id="bar"><div id="barFill"></div></div>
+    <p id="statusLine" class="status-line" role="status" aria-live="polite">Ready.</p>
+    <button id="fillAll" class="btn main wide" type="button">
+      <span class="fill-text"><span>Fill all open tabs</span><span id="fillThen" class="fill-then"></span></span>
+      <span class="kbd-row" id="fillAllKeys" aria-hidden="true"></span>
+    </button>
+  </footer>
 
   <dialog id="confirmDlg" class="dlg" aria-labelledby="dlgTitle" aria-describedby="dlgBody">
     <form method="dialog">

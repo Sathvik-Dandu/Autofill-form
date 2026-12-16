@@ -31,6 +31,25 @@ async function runBulkFill() {
   finally { currentJob = null; }
 }
 
+const cleanSigs = (l) => (Array.isArray(l) ? l : []).filter((s) => s && (s.text || s.aria || s.id)).slice(0, 30);
+
+/** Press a button on chosen tabs. Runs here so it finishes even if the popup closes or the first page navigates away. */
+async function runPress(msg, fromTab) {
+  if (currentJob) return { ok: false, busy: true, error: 'Another run is still going. Wait for it to finish.' };
+  const job = (async () => {
+    const s = await DFA.storage.getSettings();
+    // the page the button was picked on goes last: pressing it may load a new page
+    const ids = [...new Set((msg.tabIds || []).filter(Number.isInteger))].sort((a, b) => (a === fromTab) - (b === fromTab));
+    const delay = Math.max(0, Math.min(60, Number(s.clickDelaySec) || 0));
+    const res = await DFA.tabs.pressButtons({ sigs: cleanSigs(msg.sigs), tabIds: ids, delayMs: delay * 1000,
+      onProgress: (press) => { try { chrome.runtime.sendMessage({ type: 'DFA_PRESS_PROGRESS', press }).catch(() => {}); } catch (e) { /* popup closed */ } } });
+    flashBadge(String(res.clicked), res.clicked === res.total);
+    return Object.assign({ ok: true }, res);
+  })();
+  currentJob = job;
+  try { return await job; } catch (e) { return { ok: false, error: String(e && e.message || e) }; } finally { currentJob = null; }
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg.type !== 'string') return false;
   if (msg.type === 'DFA_FILL_ALL') {
@@ -62,6 +81,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === 'DFA_OVERLAY_SHOW') {
     showOverlay(msg.tabId).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
+    return true;
+  }
+  if (msg.type === 'DFA_SCAN_BUTTONS') {
+    DFA.tabs.scanButtons(cleanSigs(msg.sigs), sender && sender.tab && sender.tab.id)
+      .then((tabs) => sendResponse({ ok: true, tabs })).catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
+    return true;
+  }
+  if (msg.type === 'DFA_PRESS_BUTTONS') {
+    runPress(msg, sender && sender.tab && sender.tab.id).then(sendResponse);
     return true;
   }
   if (msg.type === 'DFA_TEACH_BUTTON') {

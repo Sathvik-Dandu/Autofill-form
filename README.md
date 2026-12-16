@@ -8,26 +8,40 @@
 
 A Chrome extension for people who type the same company name, email, address and description into dozens of web forms.
 You save rules like `Company Name → Northwind Studio`, and it fills or replaces the matching fields in all your open tabs.
-It never submits anything and never opens or reloads a page.
+It never opens or reloads a page, and it presses a button only if you picked or typed that button yourself.
 
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-16171a?style=flat-square)
 ![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-16171a?style=flat-square)
 ![No dependencies](https://img.shields.io/badge/runtime_deps-0-16171a?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-101_passing-2f7d4f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-105_passing-2f7d4f?style=flat-square)
 
 </div>
 
 <p align="center">
-  <img src="docs/popup-light.png" width="360" alt="The assistant in light mode: rule editor, bulk fill button with its shortcut, and the ordered rule list">
+  <img src="docs/popup-light.png" width="360" alt="The Rules section in light mode: five numbered rules laid out like a completed form, with the Fill all open tabs button fixed at the bottom">
   &nbsp;&nbsp;
   <img src="docs/popup-dark.png" width="360" alt="The same view in dark mode">
 </p>
 
 ---
 
-## What's new in 1.8
+## What's new in 1.9
 
-**Type the button names yourself.** Under **Then press the button**, list the buttons to press after filling, the same way you list field names: `Post Now, Submit, #publish-btn`. A plain entry matches the button's text, label, id or name; `#something` matches only that id. The list works on every site. On each filled tab the first entry found is pressed, and a button you taught for that site goes before the list.
+**Four sections instead of one long page.** **Rules**, **Buttons**, **Workspaces** and **Report** each have their own tab, and **Fill all open tabs** stays at the bottom of every one. The panel reopens on the section you used last. The button also says what it will press afterwards.
+
+**Pick a button once, press it everywhere.** Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>J</kbd> (or **Buttons → Pick a button on this page**) and click the button. Your other open websites are checked for the same one and listed; untick any you want to leave out, then **Press on N tabs**. Nothing is pressed before that. Greyed-out, already pressed and look-alike buttons are skipped. **Save only** keeps the button for after each fill without pressing it now.
+
+<p align="center">
+  <img src="docs/pick-button.png" width="460" alt="Card next to a Post Now button listing the open tabs that have the same button, with a Press on 3 tabs action">
+  &nbsp;&nbsp;
+  <img src="docs/buttons.png" width="320" alt="The Buttons section after checking the open tabs: three ready, one without a match, one greyed out">
+</p>
+
+A tab that Chrome has put to sleep is listed as asleep. It is shown for a moment when its turn comes, checked, and pressed only if the button is there.
+
+### 1.8
+
+**Type the button names yourself.** Under **Buttons → After every fill**, list the buttons to press after filling, the same way you list field names: `Post Now, Submit, #publish-btn`. A plain entry matches the button's text, label, id or name; `#something` matches only that id. The list works on every site. On each filled tab the first entry found is pressed, and a button you taught for that site goes before the list.
 
 The choose-the-button shortcut is now <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>J</kbd>. The 1.7 key, Alt+Shift+B, was never assigned by the browser.
 
@@ -35,8 +49,8 @@ The choose-the-button shortcut is now <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>J</kb
 
 **Fill, then press the button.** Show the extension the button once (Post, Submit, Send) and **Fill all open tabs** clicks it on every tab after filling.
 
-1. On one of the forms, press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>J</kbd> (or **choose the button** in the assistant) and click the button. That click is caught, so nothing is sent. A disabled Post button works too.
-2. Pick **this site** or **all *.mn.co** and press **Remember button**.
+1. On one of the forms, press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>J</kbd> (or **Pick a button on this page** in the assistant) and click the button. That click is caught, so nothing is sent. A disabled Post button works too.
+2. Pick **this site** or **all *.mn.co** and press **Save only**.
 3. From then on, after <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd> fills your tabs, it clicks the button with the same text on each one, one tab at a time with a pause between them (3 s by default, set next to the switch).
 
 It clicks only on a tab where every matching field was filled with something new, waits up to 4 s for a disabled button to turn on, and clicks at most once per page load, so running the fill again never posts twice. When several buttons look the same it prefers the one in the form it just filled, and if it still cannot tell, it clicks nothing. Every skipped tab gets a reason in the report. Auto-fill never clicks anything.
@@ -110,7 +124,7 @@ You can change the shortcuts at `chrome://extensions/shortcuts`; the assistant a
 ### Workspaces
 
 <p align="center">
-  <img src="docs/workspaces.png" width="380" alt="Workspace card showing the active workspace marked Saved, a list of two workspaces with Load, Export, Rename and Delete, and an Import file button">
+  <img src="docs/workspaces.png" width="380" alt="Workspaces section showing the current workspace marked Saved, two saved workspaces with Load, Export, Copy, Rename and Delete, and the import buttons">
 </p>
 
 A workspace is a named copy of your rules, in their order, plus the unnamed fields you taught it.
@@ -121,7 +135,7 @@ A workspace is a named copy of your rules, in their order, plus the unnamed fiel
 - **Save** keeps a workspace inside the current browser profile only. To use it somewhere else, export it.
 - **Export** writes `Downloads/Form Assistant/<name>.form-workspace.json` and offers **Show in folder**. If Chrome is set to *Ask where to save each file*, it shows a Save dialog: pick a folder you'll find again.
 - **Copy** puts the workspace on the clipboard instead, so no file is involved at all.
-- **Import file** reads an exported file, and **Paste text** imports a copied one. Importing never overwrites: a name that already exists gets "(2)". You can also drop the file onto the Workspace card.
+- **Import file** reads an exported file, and **Paste text** imports a copied one. Importing never overwrites: a name that already exists gets "(2)". You can also drop the file onto the Workspaces section.
 - From the toolbar popup, Export and Import file open in a full tab first. Chrome closes a popup as soon as a file or Save dialog opens, which used to cancel the export.
 
 #### Moving a workspace to another profile or to Brave
@@ -251,7 +265,7 @@ It asks for `tabs`, `scripting` and access to http/https pages because filling f
 
 ```bash
 npm install
-npm test            # 101 tests in jsdom, no browser needed
+npm test            # 105 tests in jsdom, about 8 seconds, no browser needed
 npm run test:e2e    # real Chrome; set CHROME_PATH to Chrome for Testing or Chromium
 npm run serve       # test pages at http://localhost:8765/pages/index.html
 ```

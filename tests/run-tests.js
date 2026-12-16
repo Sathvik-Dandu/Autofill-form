@@ -1109,12 +1109,16 @@ test('B01', 'Buttons: remembered per site or per family; the site\'s own entry w
   assert.ok(!(await S.getButtons())['*.mn.co']);
 });
 
-test('B02', 'Teach mode: hovering and clicking a page button never triggers it; Remember saves it for the whole family', async () => {
-  const store = makeStore({ dfa_settings: { autoFill: false, rememberAcross: true }, dfa_rules: [R('Intro', 'Hi')] });
+test('B02', 'Teach mode: hovering and clicking a page button never triggers it; the card lists matching tabs, Save only stores it for the family, Press sends the ticked tabs', async () => {
+  const store = makeStore({ dfa_settings: { autoFill: false, buttonScope: 'family' }, dfa_rules: [R('Intro', 'Hi')] });
   const p = await openHtml('<form id="f"><textarea id="t"></textarea><button id="post" type="submit">Post</button></form>', { store, url: 'https://fernazer-xyz.mn.co/feed', ext: false });
   const orig = p.w.Element.prototype.attachShadow;
   p.w.Element.prototype.attachShadow = function (o) { return orig.call(this, Object.assign({}, o, { mode: 'open' })); };
   require('./harness.js').loadExt(p.w, store);
+  const sent = [];
+  p.w.chrome.runtime.sendMessage = async (m) => { sent.push(m); return m.type === 'DFA_SCAN_BUTTONS' ? { ok: true, tabs: [
+    { tabId: 1, host: 'fernazer-xyz.mn.co', self: true, state: 'ready' }, { tabId: 2, host: 'b.mn.co', state: 'ready' },
+    { tabId: 3, host: 'c.mn.co', state: 'disabled' }, { tabId: 4, host: 'news.example', state: 'not-found' }] } : { ok: true, clicked: 2, total: 2 }; };
   await sleep(30);
   let submits = 0, clicks = 0;
   p.d.getElementById('f').addEventListener('submit', (e) => { e.preventDefault(); submits++; });
@@ -1124,8 +1128,13 @@ test('B02', 'Teach mode: hovering and clicking a page button never triggers it; 
   p.d.getElementById('post').click();
   assert.strictEqual(clicks + submits, 0, 'the page never saw the teaching click');
   const sh = p.d.querySelector('dfa-assistant-ui').shadowRoot;
-  const yes = [...sh.querySelectorAll('.card button')].find((b) => /Remember/.test(b.textContent));
+  await sleep(20);
+  const btn = (re) => [...sh.querySelectorAll('.card button')].find((b) => re.test(b.textContent));
+  const yes = btn(/^Save only$/);
   assert.ok(yes, 'confirm card shown');
+  assert.ok(/on 2 of 3 other open tabs/.test(sh.querySelector('.card .sum').textContent));
+  assert.strictEqual(sh.querySelectorAll('.card .tabs li').length, 3, 'tabs without the button are not listed');
+  assert.ok(btn(/^Press on 2 tabs$/), 'greyed-out tab is not counted');
   assert.ok(/all \*\.mn\.co/.test(sh.querySelector('.card .scope').textContent));
   yes.click();
   await sleep(40);
@@ -1133,6 +1142,15 @@ test('B02', 'Teach mode: hovering and clicking a page button never triggers it; 
   assert.ok(!sh.querySelector('.card'), 'teach mode closed');
   p.d.getElementById('post').click();
   assert.strictEqual(clicks, 1, 'page clicks work normally again');
+  // pick again: untick one tab, press the rest
+  await new Promise((res) => p.w.__DFA_MSG__({ type: 'DFA_TEACH_BUTTON' }, {}, res));
+  p.d.getElementById('post').click(); await sleep(20);
+  btn(/b\.mn\.co/).click();
+  btn(/^Press on 1 tab$/).click(); await sleep(40);
+  const press = sent.find((m) => m.type === 'DFA_PRESS_BUTTONS');
+  assert.deepStrictEqual([...press.tabIds], [1]);
+  assert.strictEqual(press.sigs[0].text, 'post');
+  assert.ok(!sh.querySelector('.card'), 'teach mode ends before anything is pressed');
   p.close();
 });
 
@@ -1220,6 +1238,76 @@ test('M08', 'Shortcuts: none uses a key Chrome keeps for itself (Alt+Shift+B was
   assert.strictEqual(new Set(keys).size, keys.length);
 });
 
+test('B07', 'Scan and press: every open website is checked, nothing is pressed by scanning, pressing goes tab by tab', async () => {
+  const T = require('../tabManager.js');
+  const log = [];
+  const pages = { 1: { found: true, label: 'Post' }, 2: { found: true, label: 'Post', disabled: true }, 3: { found: false, reason: 'not-found' }, 4: { found: true, label: 'Post', pressed: true }, 5: { found: false, reason: 'ambiguous' } };
+  globalThis.chrome = Object.assign(chromeFor(makeStore()), {
+    tabs: { query: async () => [1, 2, 3, 4, 5].map((id) => ({ id, url: 'https://s' + id + '.example/', title: '' })).concat([{ id: 6, url: 'https://zz.example/', discarded: true }, { id: 7, url: 'chrome://settings' }]) },
+    scripting: { executeScript: async ({ target, args }) => {
+      log.push(target.tabId + ':' + args[0].action);
+      return [{ frameId: 0, result: args[0].action === 'probe' ? pages[target.tabId] : { clicked: target.tabId === 1, reason: 'disabled' } }];
+    } },
+  });
+  const sigs = S.parseButtonNames('Post');
+  const tabs = await T.scanButtons(sigs, 1);
+  assert.deepStrictEqual(tabs.map((t) => t.state), ['ready', 'disabled', 'not-found', 'pressed', 'ambiguous', 'sleeping']);
+  assert.ok(tabs[0].self && !tabs[1].self);
+  assert.ok(!log.some((l) => /click/.test(l)), 'scanning never presses');
+  log.length = 0;
+  const r = await T.pressButtons({ sigs, tabIds: [1, 2], delayMs: 0 });
+  assert.deepStrictEqual(log, ['1:probe', '1:click', '2:probe', '2:click']);
+  assert.strictEqual(r.clicked, 1);
+  assert.ok(/stayed disabled/.test(r.results[1].why));
+});
+
+test('B09', 'A tab frozen by Chrome is listed as asleep by the scan, and woken (then left again) before it is pressed', async () => {
+  const T = require('../tabManager.js');
+  const log = []; let frozen = true;
+  globalThis.chrome = Object.assign(chromeFor(makeStore()), {
+    tabs: {
+      query: async (q) => (q.active ? [{ id: 1 }] : [{ id: 2, url: 'https://a.example/', frozen }]),
+      get: async (id) => ({ id, windowId: 5, frozen }),
+      update: async (id) => { log.push('show ' + id); if (id === 2) frozen = false; },
+    },
+    scripting: { executeScript: async ({ args }) => { log.push(args[0].action); return [{ frameId: 0, result: args[0].action === 'probe' ? { found: true } : { clicked: true } }]; } },
+  });
+  const sigs = S.parseButtonNames('Post');
+  assert.strictEqual((await T.scanButtons(sigs))[0].state, 'asleep');
+  assert.deepStrictEqual(log, [], 'scanning never switches tabs');
+  const r = await T.pressButtons({ sigs, tabIds: [2], delayMs: 0 });
+  assert.strictEqual(r.clicked, 1);
+  assert.deepStrictEqual(log, ['show 2', 'show 1', 'probe', 'click']);
+});
+
+test('B08', 'Picked button goes into the Button names list once; a picked element beats its look-alikes', async () => {
+  const store = makeStore({ dfa_settings: { buttonNames: 'Submit, ' } });
+  globalThis.chrome = chromeFor(store);
+  await S.addButtonName({ text: 'post now', label: 'Post Now' });
+  await S.addButtonName({ text: 'post now', label: 'POST NOW' });
+  await S.addButtonName({ id: 'go', idOnly: true, label: '#go' });
+  assert.strictEqual((await S.getSettings()).buttonNames, 'Submit, Post Now, #go');
+  await assert.rejects(S.addButtonName({}), /no text/);
+});
+
+test('P12', 'Popup sections: one tab at a time, arrow keys move, editor hides once rules exist, Edit brings it back', async () => {
+  const store = makeStore({ dfa_rules: [R('Company', 'ACME')], dfa_settings: { buttonNames: 'Post Now' } });
+  const u = await openPopup({ fill: (m) => (m.type === 'DFA_SCAN_BUTTONS' ? { ok: true, tabs: [{ tabId: 9, host: 'a.example', state: 'ready', label: 'Post Now' }, { tabId: 8, host: 'b.example', state: 'not-found' }] } : m.type === 'DFA_PRESS_BUTTONS' ? { ok: true, total: 1, clicked: 1, results: [{ clicked: true }] } : undefined) }, store);
+  const shown = () => [...u.d.querySelectorAll('.pane')].filter((x) => !x.hidden).map((x) => x.id).join();
+  assert.strictEqual(shown(), 'p-rules');
+  assert.ok(u.$('editor').classList.contains('closed'));
+  u.d.querySelector('button[data-act="edit"]').click();
+  assert.ok(!u.$('editor').classList.contains('closed') && u.$('fieldValue').value === 'ACME');
+  u.$('tab-rules').dispatchEvent(new u.w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  assert.strictEqual(shown(), 'p-buttons');
+  assert.ok(/then press Post Now/.test(u.$('fillThen').textContent), 'the main button says what it will press');
+  u.$('scanBtn').click(); await sleep(20);
+  assert.strictEqual(u.$('pressBtn').textContent, 'Press on 1 tab');
+  u.$('pressBtn').click(); await sleep(30);
+  assert.deepStrictEqual([...u.calls.find((c) => c.type === 'DFA_PRESS_BUTTONS').tabIds], [9]);
+  assert.ok(/Pressed on 1 of 1 tab/.test(u.$('statusLine').textContent));
+});
+
 test('M07', 'No tabs / only internal tabs: reports zero discovered (no fake success)', async () => {
   await withBrowser(async (b) => {
     await b.addTab(null, 'x', { url: 'chrome://settings' });
@@ -1259,7 +1347,7 @@ test('P01', 'Popup: add rule via form -> saved immediately, listed with names/va
   assert.strictEqual(rules.length, 1);
   assert.strictEqual(u.d.querySelectorAll('#ruleList li.rule').length, 1);
   assert.strictEqual(u.d.querySelectorAll('#ruleList .chip').length, 3);
-  assert.ok(u.$('ruleList').textContent.includes('Digital Connect') && u.$('ruleList').textContent.includes('Global'));
+  assert.ok(u.$('ruleList').textContent.includes('Digital Connect'));
   assert.strictEqual(u.$('fieldName').value, '');
 });
 
@@ -1345,7 +1433,7 @@ test('P08', 'Popup: rules keep their order; editing never moves a rule; move up/
   u.d.querySelectorAll('button[data-act="up"]')[2].click(); await sleep(60);
   assert.deepStrictEqual(names(), ['Beta', 'Gamma', 'Alpha']);
   assert.deepStrictEqual((await S.getRules()).map((r) => r.nameText), ['Beta', 'Gamma', 'Alpha'], 'order is stored');
-  assert.strictEqual(u.d.querySelector('#ruleList .rule-num').textContent, '01');
+  assert.strictEqual(u.d.querySelector('#ruleList .rule-num').textContent, '1');
 });
 
 test('P09', 'Popup: Diagnose "Add rule" puts the missing field name into the editor and focuses the value box', async () => {
@@ -1519,7 +1607,7 @@ test('W03', 'Popup: Save as workspace, state shows Saved / Unsaved changes, Load
   assert.strictEqual(u.$('wsState').textContent, 'Saved');
   u.type('fieldName', 'Email'); u.type('fieldValue', 'a@b.example'); u.$('saveOnly').click(); await sleep(60);
   assert.strictEqual(u.$('wsState').textContent, 'Unsaved changes');
-  u.$('wsToggle').click(); await sleep(10);
+  u.$('tab-workspaces').click(); await sleep(10);
   u.d.querySelector('#wsList button[data-ws-act="load"]').click(); await sleep(80);
   assert.deepStrictEqual((await S.getRules()).map((r) => r.nameText), ['Company'], 'loading restored the saved set');
   assert.strictEqual(u.$('wsState').textContent, 'Saved');
@@ -1576,20 +1664,51 @@ test('W04', 'Popup: Paste text imports a copied workspace (no file needed); garb
 });
 
 /* =====================  runner  ===================== */
-(async () => {
+// The tests fake a global `chrome`, so they cannot share a process. They are dealt out to several processes instead.
+async function runOne(t) {
+  const t0 = Date.now();
+  let ok = true, msg = '';
+  try { await t.fn(); } catch (e) { ok = false; msg = (e && e.message || String(e)).split('\n')[0].slice(0, 220); }
+  return { id: t.id, ok, msg, ms: Date.now() - t0 };
+}
+async function worker() {
+  process.on('message', async (i) => { if (i == null) process.exit(0); process.send({ i, res: await runOne(results[i]) }); });
+  process.send({ ready: true });
+}
+function runAll() {
+  const n = Math.max(1, Math.min(8, require('os').cpus().length - 1));
+  const out = [];
+  let next = 0, live = n;
+  return new Promise((resolve) => {
+    for (let k = 0; k < n; k++) {
+      const p = require('child_process').fork(__filename, [], { env: Object.assign({}, process.env, { DFA_TEST_WORKER: '1' }), silent: true });
+      let current = null;
+      p.on('message', (m) => {
+        if (m.res) { out[m.i] = m.res; current = null; }
+        if (next < results.length) { current = next++; p.send(current); } else p.send(null);
+      });
+      p.on('exit', () => {
+        if (current != null) out[current] = { id: results[current].id, ok: false, msg: 'the test process stopped', ms: 0 };
+        if (--live === 0) resolve(out);
+      });
+    }
+  });
+}
+if (process.env.DFA_TEST_WORKER) worker();
+else (async () => {
+  const t0 = Date.now();
+  const done = await runAll();
   let pass = 0, fail = 0;
   const lines = [];
   let lastSection = '';
-  for (const t of results) {
+  results.forEach((t, i) => {
+    const { ok, msg, ms } = done[i] || { ok: false, msg: 'was not run', ms: 0 };
     if (t.section !== lastSection) { lastSection = t.section; console.log('\n== ' + t.section + ' =='); lines.push('', '### ' + t.section, '', '| ID | Test | Result |', '|---|---|---|'); }
-    let ok = true, msg = '';
-    const t0 = Date.now();
-    try { await t.fn(); } catch (e) { ok = false; msg = (e && e.message || String(e)).split('\n')[0].slice(0, 220); }
     ok ? pass++ : fail++;
-    console.log((ok ? '  PASS ' : '  FAIL ') + t.id + '  ' + t.name + (ok ? '' : '\n        -> ' + msg) + '  (' + (Date.now() - t0) + 'ms)');
+    console.log((ok ? '  PASS ' : '  FAIL ') + t.id + '  ' + t.name + (ok ? '' : '\n        -> ' + msg) + '  (' + ms + 'ms)');
     lines.push('| ' + t.id + ' | ' + t.name.replace(/\|/g, '\\|') + ' | ' + (ok ? '✅ PASS' : '❌ FAIL — ' + msg.replace(/\|/g, '\\|')) + ' |');
-  }
-  console.log('\n' + pass + ' passed, ' + fail + ' failed, ' + results.length + ' total');
+  });
+  console.log('\n' + pass + ' passed, ' + fail + ' failed, ' + results.length + ' total, ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
   fs.writeFileSync(path.join(__dirname, 'jsdom-results.md'), ['## Automated tests (jsdom + simulated chrome.* APIs)', '', '**' + pass + ' passed, ' + fail + ' failed, ' + results.length + ' total**', ...lines, ''].join('\n'));
   process.exit(fail ? 1 : 0);
 })();

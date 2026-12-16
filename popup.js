@@ -78,6 +78,42 @@
     return tab;
   }
 
+  /* ---------------- sections ---------------- */
+
+  const TABS = ['rules', 'buttons', 'workspaces', 'report'];
+  function showTab(name, focus) {
+    if (!TABS.includes(name)) name = 'rules';
+    TABS.forEach((t) => {
+      const on = t === name, b = $('tab-' + t);
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focus) b.focus();
+      $('p-' + t).hidden = !on;
+    });
+    if (name === 'report') $('reportDot').classList.add('hidden');
+    document.querySelector('main').scrollTop = 0;
+    try { localStorage.setItem('dfa_tab', name); } catch (e) { /* storage blocked */ }
+  }
+  function wireTabs() {
+    let last = '';
+    try { last = localStorage.getItem('dfa_tab') || ''; } catch (e) { /* storage blocked */ }
+    showTab(last);
+    document.querySelectorAll('.tabs [role=tab]').forEach((b, i) => {
+      b.addEventListener('click', () => showTab(b.dataset.tab));
+      b.addEventListener('keydown', (e) => {
+        const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+        if (to == null) return;
+        e.preventDefault();
+        showTab(TABS[(to + TABS.length) % TABS.length], true);
+      });
+    });
+  }
+  /** The editor stays out of the way until you add or edit a rule. With no rules it is always open. */
+  function openEditor(open) {
+    $('editor').classList.toggle('closed', !open && state.rules.length > 0);
+    $('closeEditor').classList.toggle('hidden', !state.rules.length || !!state.editingId);
+  }
+
   /* ---------------- confirm dialog (replaces window.confirm) ---------------- */
 
   const MARK = {
@@ -168,6 +204,7 @@
     el.ruleCount.textContent = String(rules.length);
     el.emptyRules.classList.toggle('hidden', rules.length > 0);
     el.clearAll.classList.toggle('hidden', rules.length === 0);
+    openEditor(!$('editor').classList.contains('closed'));
 
     rules.forEach((r, i) => {
       const li = mk('li', 'rule' + (r.id === state.editingId ? ' editing' : ''));
@@ -177,7 +214,7 @@
       const order = mk('div', 'rule-order');
       const up = mk('button', 'move'); up.type = 'button'; up.dataset.act = 'up'; up.disabled = i === 0;
       up.setAttribute('aria-label', 'Move ' + ruleName(r) + ' up'); up.appendChild(icon('M4 10l4-4 4 4'));
-      const num = mk('span', 'rule-num', String(i + 1).padStart(2, '0'));
+      const num = mk('span', 'rule-num', String(i + 1));
       num.title = 'Drag to reorder';
       const down = mk('button', 'move'); down.type = 'button'; down.dataset.act = 'down'; down.disabled = i === rules.length - 1;
       down.setAttribute('aria-label', 'Move ' + ruleName(r) + ' down'); down.appendChild(icon('M4 6l4 4 4-4'));
@@ -187,21 +224,21 @@
       const top = mk('div', 'rule-top');
       const chips = mk('div', 'chips');
       (r.terms && r.terms.length ? r.terms : S.parseTerms(r.nameText)).forEach((t) => chips.appendChild(mk('span', 'chip', t)));
-      const badge = mk('span', 'badge' + (r.scope === 'site' ? ' site' : ''), r.scope === 'site' ? r.domain : 'Global');
-      badge.title = r.scope === 'site' ? 'Only on ' + r.domain : 'All websites';
-      top.append(chips, badge);
+      top.append(chips);
+      if (r.scope === 'site') { const badge = mk('span', 'badge site', r.domain); badge.title = 'Only on ' + r.domain; chips.appendChild(badge); }
 
       const val = mk('div', 'rule-value', r.value); val.title = r.value;
 
       const actions = mk('div', 'rule-actions');
-      const fillBtn = mk('button', 'link fill', 'Fill field'); fillBtn.type = 'button'; fillBtn.dataset.act = 'fillfocus';
+      const act = (cls, label, path) => { const b = mk('button', 'icon-btn' + cls); b.setAttribute('aria-label', label + ' ' + ruleName(r)); b.title = label; b.appendChild(icon(path)); return b; };
+      const fillBtn = act('', 'Fill the focused field with', 'M2.5 4.5h11v7h-11zM5 6.5v3M7.5 8h3.5'); fillBtn.type = 'button'; fillBtn.dataset.act = 'fillfocus';
       fillBtn.title = 'Fill the field your cursor is in' + (state.fieldShortcut ? ' (or press ' + state.fieldShortcut + ' on the page)' : '');
-      const edit = mk('button', 'link', 'Edit'); edit.type = 'button'; edit.dataset.act = 'edit';
-      const del = mk('button', 'link danger', 'Delete'); del.type = 'button'; del.dataset.act = 'delete';
+      const edit = act('', 'Edit', 'M3 13l.6-2.8 7-7 2.2 2.2-7 7L3 13ZM9.3 4.5l2.2 2.2'); edit.type = 'button'; edit.dataset.act = 'edit';
+      const del = act(' danger', 'Delete', 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5'); del.type = 'button'; del.dataset.act = 'delete';
       actions.append(fillBtn, edit, del);
 
-      body.append(top, val, actions);
-      li.append(order, body);
+      body.append(top, val);
+      li.append(order, body, actions);
       el.ruleList.appendChild(li);
     });
   }
@@ -302,11 +339,12 @@
     const r = state.rules.find((x) => x.id === id);
     if (!r) return;
     state.editingId = id;
+    showTab('rules'); openEditor(true);
     el.fieldName.value = r.nameText;
     el.fieldValue.value = r.value;
     el.domain.value = r.scope === 'site' ? r.domain : '';
     setScope(r.scope);
-    el.editorTitle.textContent = 'Editing rule ' + String(state.rules.indexOf(r) + 1).padStart(2, '0');
+    el.editorTitle.textContent = 'Editing rule ' + (state.rules.indexOf(r) + 1);
     el.cancelEdit.classList.remove('hidden');
     el.addFill.textContent = LABEL.update;
     el.saveOnly.textContent = LABEL.updateOnly;
@@ -321,6 +359,7 @@
   /** "Add rule" from the Diagnose report: field name is filled in for you, cursor goes to the value. */
   function startRuleFor(label) {
     if (state.editingId) resetEditor(true);
+    showTab('rules'); openEditor(true);
     el.fieldName.value = label;
     renderAliasPreview();
     showFormError('');
@@ -340,10 +379,12 @@
     try {
       const res = await S.upsertRule(input);
       await reloadRules();
+      const wasEdit = !!state.editingId;
       const verb = state.editingId ? 'updated' : res.created ? 'added' : 'updated (identical rule already existed)';
       resetEditor(true);
       el.fieldName.value = ''; el.fieldValue.value = '';
       renderAliasPreview();
+      if (wasEdit) openEditor(false); else if (!thenFill) el.fieldName.focus();   // adding: stay ready for the next one
       if (thenFill) { setBusy(false); await fillAll('Rule ' + verb + '. '); }
       else setStatus('Rule ' + verb + '. Saved to browser storage.', 'ok');
     } catch (e) {
@@ -371,7 +412,7 @@
 
   /* ---------------- workspaces ---------------- */
 
-  const ws = { list: [], activeId: null, open: false, formMode: null, renamingId: null };
+  const ws = { list: [], activeId: null, formMode: null, renamingId: null };
   const sigOf = (rules) => JSON.stringify((rules || []).map((r) => [r.nameText, r.value, r.scope, r.domain || '']));
   const fmtDate = (t) => { try { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
   const activeWs = () => ws.list.find((w) => w.id === ws.activeId) || null;
@@ -396,8 +437,6 @@
     $('wsSaveAs').disabled = !state.rules.length;
     $('wsSave').title = a ? 'Save the current rules into "' + a.name + '"' : 'Save the current rules as a workspace';
     $('wsCount').textContent = String(ws.list.length);
-    $('wsToggle').setAttribute('aria-expanded', String(ws.open));
-    $('wsBody').classList.toggle('hidden', !ws.open);
     $('wsEmpty').classList.toggle('hidden', ws.list.length > 0);
 
     const ul = $('wsList');
@@ -415,7 +454,7 @@
       if (w.id === ws.renamingId) {
         const f = mk('form', 'ws-rename');
         const inp = mk('input'); inp.type = 'text'; inp.value = w.name; inp.maxLength = 60; inp.setAttribute('aria-label', 'New name');
-        const ok = mk('button', 'btn small primary-sm', 'Rename'); ok.type = 'submit';
+        const ok = mk('button', 'btn small solid', 'Rename'); ok.type = 'submit';
         const no = mk('button', 'btn small', 'Cancel'); no.type = 'button'; no.dataset.wsAct = 'rename-cancel';
         f.append(inp, ok, no);
         f.addEventListener('submit', async (e) => {
@@ -575,7 +614,7 @@
       const parsed = S.parseWorkspaceFile($('wsPasteText').value);
       const w = await S.importWorkspace(parsed);
       $('wsPasteForm').classList.add('hidden');
-      ws.open = true;
+      showTab('workspaces');
       await reloadWorkspaces();
       setStatus('Imported "' + w.name + '" with ' + w.rules.length + ' rule' + (w.rules.length === 1 ? '' : 's') + '. Press Load to use it.', 'ok');
     } catch (e) { setStatus('Paste failed: ' + String(e && e.message || e), 'err'); }
@@ -597,7 +636,7 @@
       if (file.size > 2 * 1024 * 1024) throw new Error('That file is too large to be a workspace.');
       const parsed = S.parseWorkspaceFile(await file.text());
       const w = await S.importWorkspace(parsed);
-      ws.open = true;
+      showTab('workspaces');
       await reloadWorkspaces();
       setStatus('Imported "' + w.name + '" with ' + w.rules.length + ' rule' + (w.rules.length === 1 ? '' : 's') + '. Press Load to use it.', 'ok');
     } catch (e) { setStatus('Import failed: ' + String(e && e.message || e), 'err'); }
@@ -605,7 +644,6 @@
   }
 
   function wireWorkspaces() {
-    $('wsToggle').addEventListener('click', () => { ws.open = !ws.open; renderWorkspaces(); });
     $('wsSave').addEventListener('click', () => { const a = activeWs(); if (a) saveWorkspaceAs(a.name); else openWsForm('save'); });
     $('wsSaveAs').addEventListener('click', () => openWsForm('saveas'));
     $('wsForm').addEventListener('submit', (e) => { e.preventDefault(); saveWorkspaceAs($('wsInput').value); });
@@ -654,7 +692,7 @@
     el.stSame.textContent = p.totals.unchanged;
     el.stLeft.textContent = p.totals.skipped + p.totals.failed + (p.totals.ambiguous || 0);
     el.stNoRule.textContent = p.totals.unmatched;
-    el.bar.classList.remove('hidden');
+    el.bar.classList.toggle('hidden', !!p.finished);
     el.barFill.style.width = (p.discovered ? Math.round((p.finishedTabs / p.discovered) * 100) : 100) + '%';
     if (!p.finished) setStatus('Processing… ' + p.finishedTabs + ' of ' + p.discovered + ' tabs done.');
     else if (p.clicking && p.clicks) setStatus('Clicking buttons… ' + p.clicks.done + ' of ' + p.clicks.planned + ' tabs' + (p.clicks.delaySec ? ' (' + p.clicks.delaySec + ' s pause between tabs)' : '') + '.');
@@ -673,6 +711,7 @@
     el.problems.classList.toggle('hidden', items.length === 0);
     el.problemsSummary.textContent = items.length + ' tab' + (items.length === 1 ? '' : 's') + ' need attention';
     if (items.length) el.problems.open = true;
+    $('reportDot').classList.toggle('hidden', !items.length || !$('p-report').hidden);
   }
 
   function summarise(p) {
@@ -686,7 +725,7 @@
     if (p.totals.smart) text += ' ' + p.totals.smart + ' matched by similar field names (check with Diagnose).';
     if (p.totals.ambiguous) text += ' ' + p.totals.ambiguous + ' field' + (p.totals.ambiguous === 1 ? '' : 's') + ' matched several rules and ' + (p.totals.ambiguous === 1 ? 'was' : 'were') + ' left alone.';
     if (bad) text += ' ' + bad + ' tab' + (bad === 1 ? '' : 's') + ' could not be processed.';
-    if (p.clicks && (p.clicks.clicked || p.clicks.skipped)) text += ' Clicked the button on ' + p.clicks.clicked + ' tab' + (p.clicks.clicked === 1 ? '' : 's') + (p.clicks.skipped ? ', skipped ' + p.clicks.skipped + ' (see below)' : '') + '.';
+    if (p.clicks && (p.clicks.clicked || p.clicks.skipped)) text += ' Clicked the button on ' + p.clicks.clicked + ' tab' + (p.clicks.clicked === 1 ? '' : 's') + (p.clicks.skipped ? ', skipped ' + p.clicks.skipped + ' (see Report)' : '') + '.';
     if (p.totals.matched === 0 && p.ok > 0) return { kind: 'warn', text: text + ' No fields matched your rules. Check the field names against the form labels, placeholders or name attributes.' };
     return { kind: bad || p.totals.failed || p.totals.ambiguous ? 'warn' : 'ok', text };
   }
@@ -788,6 +827,8 @@
   async function renderButtons() {
     let map = {};
     try { map = await S.getButtons(); } catch (e) { /* ignore */ }
+    state.buttons = map;
+    paintAfterFill();
     const ul = $('btnList');
     ul.textContent = '';
     Object.keys(map).sort().forEach((k) => {
@@ -803,13 +844,75 @@
       ul.appendChild(li);
     });
   }
+  /** What the main button will do next is written on the button itself, so a press never comes as a surprise. */
+  function paintAfterFill() {
+    const on = $('autoClick').checked;
+    const names = S.parseButtonNames($('buttonNames').value).map((x) => x.label);
+    const taught = Object.values(state.buttons || {}).map((b) => b.sig && b.sig.label).filter(Boolean);
+    const all = [...new Set(names.concat(taught))];
+    $('btnCount').textContent = String(names.length + taught.length);
+    $('autoClickLabel').textContent = on ? 'On' : 'Off';
+    $('fillThen').textContent = on && all.length ? 'then press ' + all.slice(0, 3).join(' or ') + (all.length > 3 ? ' or ' + (all.length - 3) + ' more' : '') : '';
+  }
+
+  const SCAN_STATE = { disabled: 'Greyed out', pressed: 'Already pressed', ambiguous: 'Several alike', asleep: 'Asleep, checked when pressed', sleeping: 'Unloaded by Chrome', blocked: 'Cannot be read', 'not-found': 'No match' };
+  function scanSigs() {
+    const taught = Object.values(state.buttons || {}).map((b) => b.sig).filter(Boolean);
+    return taught.concat(S.parseButtonNames($('buttonNames').value));
+  }
+  async function scanTabs() {
+    const sigs = scanSigs(), list = $('scanList'), note = $('scanNote');
+    list.textContent = ''; $('pressBtn').classList.add('hidden');
+    if (!sigs.length) { note.textContent = 'Add a button name above, or pick a button on the page first.'; return; }
+    note.textContent = 'Checking your open tabs…';
+    $('scanBtn').disabled = true;
+    let res = null;
+    try { res = await chrome.runtime.sendMessage({ type: 'DFA_SCAN_BUTTONS', sigs }); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+    $('scanBtn').disabled = false;
+    if (!res || !res.ok) { note.textContent = 'Could not check the tabs' + (res && res.error ? ': ' + res.error : '') + '.'; return; }
+    state.scanSigs = sigs;   // press exactly what was checked, even if the list is edited meanwhile
+    const can = (t) => t.state === 'ready' || t.state === 'asleep';
+    const ready = res.tabs.filter(can).length, n0 = res.tabs.length;
+    note.textContent = !n0 ? 'No websites are open.' : ready ? 'Ready on ' + ready + ' of ' + n0 + ' open tabs. Untick any you want to leave alone.' : 'Nothing to press on your ' + n0 + ' open tab' + (n0 === 1 ? '' : 's') + ' right now.';
+    const paint = () => {
+      const n = list.querySelectorAll('input:checked').length;
+      $('pressBtn').textContent = 'Press on ' + n + ' tab' + (n === 1 ? '' : 's');
+      $('pressBtn').disabled = !n;
+      $('pressBtn').classList.toggle('hidden', !ready);
+    };
+    res.tabs.sort((a, b) => can(b) - can(a)).forEach((t) => {
+      const ok = can(t);
+      const li = mk('li', ok ? '' : 'off'), lab = mk('label'), box = mk('input');
+      box.type = 'checkbox'; box.checked = ok; box.disabled = !ok; box.dataset.tab = t.tabId;
+      box.addEventListener('change', paint);
+      lab.title = t.title || t.host;
+      lab.append(box, mk('span', '', t.host), mk('span', 'what', t.state === 'ready' ? t.label : SCAN_STATE[t.state] || ''));
+      li.appendChild(lab); list.appendChild(li);
+    });
+    paint();
+    if ($('scanCard').scrollIntoView) $('scanCard').scrollIntoView({ block: 'nearest' });
+  }
+  async function pressTabs() {
+    if (state.busy) return;
+    const tabIds = [...$('scanList').querySelectorAll('input:checked')].map((b) => Number(b.dataset.tab));
+    if (!tabIds.length) return;
+    setBusy(true); $('pressBtn').disabled = true;
+    try {
+      const res = await chrome.runtime.sendMessage({ type: 'DFA_PRESS_BUTTONS', sigs: state.scanSigs, tabIds });
+      if (!res || !res.ok) { setStatus((res && res.error) || 'The extension did not respond.', 'err'); $('pressBtn').disabled = false; return; }
+      const miss = res.results.filter((r) => !r.clicked);
+      setStatus('Pressed on ' + res.clicked + ' of ' + res.total + ' tab' + (res.total === 1 ? '' : 's') + '.' + (miss.length ? ' Not pressed: ' + miss[0].why + '.' : ''), miss.length ? 'warn' : 'ok');
+      await scanTabs();
+    } catch (e) { setStatus('Error: ' + String(e && e.message || e), 'err'); } finally { setBusy(false); }
+  }
+
   async function startTeachButton() {
     const tab = await activeTab();
     let res = null;
     try { res = await chrome.runtime.sendMessage({ type: 'DFA_TEACH_BUTTON', tabId: tab && tab.id }); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
     if (res && res.ok) {
       if (VIEW === 'popup') window.close();
-      else setStatus('Now click the button on the page (Post, Submit…). Esc cancels.', 'ok');
+      else setStatus('Now click the button on the page. Esc cancels.', 'ok');
     } else setStatus('Could not start: ' + ((res && res.error) || 'open the form page first') + '.', 'err');
   }
   function wireAfterFill(settings) {
@@ -817,8 +920,9 @@
     $('clickDelay').value = String(settings.clickDelaySec == null ? 3 : settings.clickDelaySec);
     $('buttonNames').value = settings.buttonNames || '';
     // saved on every keystroke: the popup can close at any moment
-    $('buttonNames').addEventListener('input', () => { S.setSettings({ buttonNames: $('buttonNames').value }).catch(() => {}); });
+    $('buttonNames').addEventListener('input', () => { S.setSettings({ buttonNames: $('buttonNames').value }).catch(() => {}); paintAfterFill(); });
     $('autoClick').addEventListener('change', async () => {
+      paintAfterFill();
       await S.setSettings({ autoClick: $('autoClick').checked });
       setStatus($('autoClick').checked ? 'After filling all open tabs, your buttons are pressed.' : 'Buttons are no longer clicked after filling.', 'ok');
     });
@@ -828,6 +932,8 @@
       await S.setSettings({ clickDelaySec: n });
     });
     $('teachBtn').addEventListener('click', startTeachButton);
+    $('scanBtn').addEventListener('click', scanTabs);
+    $('pressBtn').addEventListener('click', pressTabs);
     renderButtons();
   }
 
@@ -888,6 +994,7 @@
       $('diagText').textContent = DFA.diag.toText(model);
       try { console.log('[Dynamic Form Assistant] technical report', res.report); } catch (e) { /* ignore */ }
       $('diag').classList.remove('hidden');
+      setStatus('Report ready for ' + model.host + '.', 'ok');
     } catch (e) {
       setStatus('Diagnose failed: ' + String(e && e.message || e), 'err');
     }
@@ -922,6 +1029,7 @@
   }
 
   async function init() {
+    wireTabs();
     await detectActiveDomain();
     const settings = await S.getSettings();
     el.autoToggle.checked = !!settings.autoFill;
@@ -933,18 +1041,19 @@
     wireWorkspaces();
     await reloadWorkspaces();
     if (WANTS_EXPORT) {
-      ws.open = true; renderWorkspaces();
+      showTab('workspaces');
       $('wsCard').scrollIntoView({ block: 'start' });
       exportWorkspace(WANTS_EXPORT);
     }
     if (WANTS_IMPORT) {
-      ws.open = true; renderWorkspaces();
+      showTab('workspaces');
       $('wsCard').scrollIntoView({ block: 'start' });
       $('wsCard').classList.add('flash-ws');
-      setStatus('Click Import file and pick the .form-workspace.json file (exports go to Downloads › ' + EXPORT_FOLDER + '), or drop the file on the Workspace card.', 'ok');
+      setStatus('Click Import file and pick the .form-workspace.json file (exports go to Downloads › ' + EXPORT_FOLDER + '), or drop the file on this page.', 'ok');
       $('wsImport').focus();
     }
     showTabCount();
+    openEditor(false);
 
     const draft = await S.getDraft().catch(() => null);
     if (draft) {
@@ -952,6 +1061,7 @@
       el.domain.value = draft.domain || '';
       setScope(draft.scope === 'site' ? 'site' : 'global');
       renderAliasPreview();
+      if (el.fieldName.value.trim() || el.fieldValue.value.trim()) openEditor(true);
     }
 
     document.querySelectorAll('.view-btn').forEach((b) => b.addEventListener('click', () => chooseView(b.dataset.view)));
@@ -984,7 +1094,9 @@
       if (add) startRuleFor(add.dataset.label);
     });
     $('copyDiag').addEventListener('click', () => { navigator.clipboard.writeText($('diagText').textContent).then(() => setStatus('Diagnostic report copied.', 'ok')).catch(() => setStatus('Select the report text and copy it manually.', 'warn')); });
-    el.cancelEdit.addEventListener('click', () => resetEditor(false));
+    el.cancelEdit.addEventListener('click', () => { resetEditor(false); openEditor(false); });
+    $('newRule').addEventListener('click', () => { openEditor(true); document.querySelector('main').scrollTop = 0; el.fieldName.focus(); });
+    $('closeEditor').addEventListener('click', () => { openEditor(false); $('newRule').focus(); });
     el.scopeGlobal.addEventListener('change', () => { setScope('global'); persistDraft(); });
     el.scopeSite.addEventListener('change', () => { setScope('site'); persistDraft(); });
     [el.fieldName, el.fieldValue, el.domain].forEach((i) => i.addEventListener('input', persistDraft));
@@ -1020,7 +1132,10 @@
       setStatus(n + ' rule' + (n === 1 ? '' : 's') + ' deleted.', 'ok');
     });
 
-    chrome.runtime.onMessage.addListener((msg) => { if (msg && msg.type === 'DFA_PROGRESS') renderProgress(msg.progress); });
+    chrome.runtime.onMessage.addListener((msg) => { 
+      if (msg && msg.type === 'DFA_PROGRESS') renderProgress(msg.progress);
+      if (msg && msg.type === 'DFA_PRESS_PROGRESS' && msg.press.done < msg.press.total) setStatus('Pressing buttons… ' + msg.press.done + ' of ' + msg.press.total + ' tabs.');
+    });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       if (changes[S.KEYS.RULES]) reloadRules();
@@ -1033,6 +1148,7 @@
         el.autoToggle.checked = !!s.autoFill;
         $('autoClick').checked = s.autoClick !== false;
         if (document.activeElement !== $('buttonNames')) $('buttonNames').value = s.buttonNames || '';
+        paintAfterFill();
         $('rememberField').checked = s.rememberField !== false;
       }
     });

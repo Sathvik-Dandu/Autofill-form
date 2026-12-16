@@ -93,6 +93,29 @@
     }
   }
 
+  /**
+   * Chrome freezes background tabs to save energy, and a frozen page runs no script at all until it is shown.
+   * Show it for a moment, then go straight back to the tab you were on. One at a time, so tabs never fight over the window.
+   */
+  let waking = Promise.resolve();
+  function wakeTab(tabId) {
+    const run = waking.then(async () => {
+      const api = root.chrome.tabs;
+      const tab = await api.get(tabId);
+      if (!tab.frozen) return;
+      const front = (await api.query({ active: true, windowId: tab.windowId }))[0];
+      await api.update(tabId, { active: true });
+      for (let i = 0; i < 40 && (await api.get(tabId)).frozen; i++) await sleep(50);
+      if (front && front.id !== tabId) await api.update(front.id, { active: true });
+    });
+    waking = run.catch(() => {});
+    return waking;
+  }
+  function inTime(promise, ms) {
+    let t;
+    return Promise.race([promise, new Promise((_, no) => { t = setTimeout(() => no(new Error('The page did not respond. Open the tab once, then run again.')), ms); })]).finally(() => clearTimeout(t));
+  }
+
   async function processTab(tabInfo, rules, mode, opts) {
     const out = { tabId: tabInfo.id, title: tabInfo.title || '', url: tabInfo.url || '', host: hostOf(tabInfo.url), status: 'ok', error: '', frames: 0, stats: emptyTotals(), notes: [] };
     const fail = (status, msg) => { out.status = status; out.error = msg; return out; };
@@ -170,6 +193,14 @@
     return report;
   }
 
+  /** Pause that keeps the service worker awake: Chrome stops it after 30 s without an API call. */
+  async function pause(ms) {
+    for (let left = ms; left > 0; left -= 20000) {
+      await sleep(Math.min(left, 20000));
+      try { await root.chrome.runtime.getPlatformInfo(); } catch (e) { /* not available in tests */ }
+    }
+  }
+
   const CLICK_REASONS = {
     'not-found': 'none of your buttons is on this page',
     ambiguous: 'several buttons look the same, so none was clicked',
@@ -181,10 +212,69 @@
     'no-response': 'the page did not respond',
   };
 
+  async function probeButtons(tabId, sigs) {
+    const scripting = root.chrome.scripting;
+    const args = [{ action: 'probe', sigs }];
+    const res = (await scripting.executeScript({ target: { tabId, allFrames: true }, func: pageButton, args })) || [];
+    const missing = res.filter((r) => r.result && r.result.missing).map((r) => r.frameId);
+    if (!missing.length) return res;
+    let again = [];
+    try {
+      await scripting.executeScript({ target: { tabId, frameIds: missing }, files: CONTENT_FILES });
+      again = await scripting.executeScript({ target: { tabId, frameIds: missing }, func: pageButton, args });
+    } catch (e) { /* sandboxed frame */ }
+    return res.filter((r) => !(r.result && r.result.missing)).concat(again || []);
+  }
+
+  /**
+   * Look for a button on every open website. Presses nothing.
+   * state: ready | disabled | pressed | ambiguous | not-found | asleep (frozen: checked when pressed) | sleeping | blocked
+   */
+  async function scanButtons(sigs, selfId) {
+    const tabs = (await root.chrome.tabs.query({})).filter((t) => t && t.id != null && isHttp(t.url));
+    return Promise.all(tabs.map(async (t) => {
+      const out = { tabId: t.id, host: hostOf(t.url), title: t.title || '', self: t.id === selfId, state: 'not-found', label: '' };
+      if (t.discarded) { out.state = 'sleeping'; return out; }
+      if (isProtectedUrl(t.url)) { out.state = 'blocked'; return out; }
+      if (t.frozen) { out.state = 'asleep'; return out; }
+      try {
+        const res = await Promise.race([probeButtons(t.id, sigs), sleep(2500).then(() => null)]);
+        if (!res) { out.state = 'asleep'; return out; }
+        let hits = res.filter((r) => r.result && r.result.found);
+        if (hits.length > 1) { const own = hits.filter((r) => r.result.filledHere); if (own.length) hits = own; }
+        if (hits.length === 1) {
+          const h = hits[0].result;
+          out.label = h.label;
+          out.state = h.pressed ? 'pressed' : h.disabled ? 'disabled' : 'ready';
+        } else if (hits.length > 1 || res.some((r) => r.result && r.result.reason === 'ambiguous')) out.state = 'ambiguous';
+      } catch (e) { out.state = 'blocked'; }
+      return out;
+    }));
+  }
+
+  /** Press a button on the given tabs, one at a time. */
+  async function pressButtons(o) {
+    const ids = o.tabIds || [];
+    const out = { total: ids.length, done: 0, clicked: 0, results: [] };
+    const emit = () => { if (typeof o.onProgress === 'function') o.onProgress({ total: out.total, done: out.done, clicked: out.clicked }); };
+    emit();
+    for (let i = 0; i < ids.length; i++) {
+      if (i > 0 && o.delayMs > 0) await pause(o.delayMs);
+      let r;
+      const waitMs = o.waitMs == null ? 1500 : o.waitMs;
+      try { await wakeTab(ids[i]); r = await inTime(clickInTab(ids[i], o.sigs, waitMs), waitMs + 8000); } catch (e) { r = { clicked: false, reason: 'no-response' }; }
+      if (r.clicked) out.clicked++;
+      out.results.push({ tabId: ids[i], clicked: !!r.clicked, why: r.clicked ? '' : CLICK_REASONS[r.reason] || r.reason || '' });
+      out.done++;
+      emit();
+    }
+    return out;
+  }
+
   /** Find the remembered button in one tab (all frames) and click it in the one frame that has it. */
   async function clickInTab(tabId, sigs, waitMs) {
     const scripting = root.chrome.scripting;
-    const probe = await scripting.executeScript({ target: { tabId, allFrames: true }, func: pageButton, args: [{ action: 'probe', sigs }] });
+    const probe = await probeButtons(tabId, sigs);
     let hits = (probe || []).filter((r) => r.result && r.result.found);
     if (hits.length > 1) { const own = hits.filter((r) => r.result.filledHere); if (own.length) hits = own; }   // the frame that holds the form
     if (hits.length !== 1) {
@@ -226,7 +316,7 @@
     emit();
     for (let i = 0; i < todo.length; i++) {
       const { t, sigs } = todo[i];
-      if (i > 0 && opts.delayMs > 0) await sleep(opts.delayMs);
+      if (i > 0 && opts.delayMs > 0) await pause(opts.delayMs);
       let r;
       try { r = await clickInTab(t.tabId, sigs, opts.waitMs); } catch (e) { r = { clicked: false, reason: 'no-response' }; }
       t.click = r;
@@ -313,7 +403,7 @@
     return injected;
   }
 
-  const api = { clickAfterFill, clickInTab, diagnoseTab, fillFocused, findFocusedFrame, fillAllTabs, processTab, runInTab, classifyError, injectIntoOpenTabs, isHttp, isProtectedUrl, CONTENT_FILES };
+  const api = { scanButtons, pressButtons, clickAfterFill, clickInTab, diagnoseTab, fillFocused, findFocusedFrame, fillAllTabs, processTab, runInTab, classifyError, injectIntoOpenTabs, isHttp, isProtectedUrl, CONTENT_FILES };
   root.DFA = root.DFA || {};
   root.DFA.tabs = api;
   if (typeof module === 'object' && module.exports) module.exports = api;

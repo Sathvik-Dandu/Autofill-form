@@ -1,6 +1,6 @@
 ## Automated tests (jsdom + simulated chrome.* APIs)
 
-**101 passed, 0 failed, 101 total**
+**105 passed, 0 failed, 105 total**
 
 ### Unit – matching & helpers
 
@@ -111,12 +111,16 @@
 | M06 | background.js: overlapping bulk requests are rejected as busy; empty rule set reports honestly | ✅ PASS |
 | O02 | Pinned panel after an extension reload: the cut-off copy removes its panel, a fresh copy takes over and draws a working one | ✅ PASS |
 | B01 | Buttons: remembered per site or per family; the site's own entry wins; forget works | ✅ PASS |
-| B02 | Teach mode: hovering and clicking a page button never triggers it; Remember saves it for the whole family | ✅ PASS |
+| B02 | Teach mode: hovering and clicking a page button never triggers it; the card lists matching tabs, Save only stores it for the family, Press sends the ticked tabs | ✅ PASS |
 | B03 | Clicking: waits for a disabled Post to enable, clicks once per page, picks the button in the filled form, refuses to guess | ✅ PASS |
 | B04 | After Fill all: clicks only on fully filled tabs, one by one, and notes why others were skipped | ✅ PASS |
 | B05 | Typed button names: text, label, id or name; order decides; #id may be any element; look-alikes are not guessed | ✅ PASS |
 | B06 | Typed names work on every filled tab; the taught button goes first; unrelated tabs stay out of the report | ✅ PASS |
 | M08 | Shortcuts: none uses a key Chrome keeps for itself (Alt+Shift+B was silently left unassigned), and all are different | ✅ PASS |
+| B07 | Scan and press: every open website is checked, nothing is pressed by scanning, pressing goes tab by tab | ✅ PASS |
+| B09 | A tab frozen by Chrome is listed as asleep by the scan, and woken (then left again) before it is pressed | ✅ PASS |
+| B08 | Picked button goes into the Button names list once; a picked element beats its look-alikes | ✅ PASS |
+| P12 | Popup sections: one tab at a time, arrow keys move, editor hides once rules exist, Edit brings it back | ✅ PASS |
 | M07 | No tabs / only internal tabs: reports zero discovered (no fake success) | ✅ PASS |
 
 ### Popup UI

@@ -280,10 +280,10 @@
   const UI_CSS = `
     :host { all: initial; }
     * { box-sizing: border-box; }
-    .wrap { --card:#fff; --ink:#16171a; --muted:#66686e; --line:#e2e2dd; --soft:#f3f3f0; --marker:#ffd84d; --marker-ink:#2a2300; --ok:#2f7d4f; --danger:#c8372d;
+    .wrap { --card:#fff; --ink:#15201d; --muted:#5a6763; --line:#dde4e1; --soft:#f4f7f6; --marker:#0c6b58; --marker-ink:#fff; --ok:#0c6b58; --danger:#b93427;
       font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--ink); }
     @media (prefers-color-scheme: dark) {
-      .wrap { --card:#1a1b1e; --ink:#ededea; --muted:#9a9ca2; --line:#2b2d31; --soft:#232428; --marker:#f5cf45; --marker-ink:#231d00; --ok:#5cc08a; --danger:#ff6b5e; }
+      .wrap { --card:#18201e; --ink:#e9efed; --muted:#97a5a0; --line:#2b3633; --soft:#202a27; --marker:#62c9ad; --marker-ink:#06231c; --ok:#62c9ad; --danger:#ff8375; }
     }
     .picker { position: fixed; z-index: 2147483647; width: 304px; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
       box-shadow: 0 1px 0 rgba(0,0,0,.04), 0 12px 32px -8px rgba(0,0,0,.28); overflow: hidden; display: flex; flex-direction: column;
@@ -321,7 +321,7 @@
     .rem[aria-checked="true"] .box::after { content: ""; width: 7px; height: 4px; border: solid var(--card); border-width: 0 0 1.6px 1.6px; transform: translateY(-1px) rotate(-45deg); }
     .keys { display: flex; gap: 3px; flex: none; }
     .hl { position: fixed; z-index: 2147483646; display: none; pointer-events: none; border: 2px solid var(--marker); border-radius: 8px;
-      box-shadow: 0 0 0 4px rgba(255,216,77,.35); transition: all .06s linear; }
+      box-shadow: 0 0 0 4px rgba(12,107,88,.22); transition: all .06s linear; }
     .hl.set { display: block; border-color: var(--ink); box-shadow: 0 0 0 4px rgba(22,23,26,.18); }
     .tip { position: fixed; z-index: 2147483647; left: 50%; top: 14px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center;
       background: var(--ink); color: var(--card); border-radius: 999px; padding: 8px 8px 8px 16px; font-size: 12.5px; box-shadow: 0 12px 32px -8px rgba(0,0,0,.35);
@@ -329,21 +329,27 @@
     .tip b { font-weight: 650; }
     .tip span { opacity: .7; }
     .tip button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.14); font-weight: 600; font-size: 12px; }
-    .card { position: fixed; z-index: 2147483647; width: 300px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+    .card { position: fixed; z-index: 2147483647; width: 328px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px;
       box-shadow: 0 1px 0 rgba(0,0,0,.04), 0 12px 32px -8px rgba(0,0,0,.28); animation: in .14s cubic-bezier(.2,.7,.2,1); }
-    .card .title { display: block; margin-bottom: 4px; }
-    .card .btnname { display: inline-block; max-width: 100%; margin: 2px 0 8px; padding: 3px 9px; border-radius: 6px; background: var(--soft); border: 1px solid var(--line);
-      font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .card p { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
-    .card p.warn { color: var(--danger); }
+    .card .btnname { font-size: 15px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card .tabs { padding: 4px 0; margin: 0 0 10px; max-height: 190px; border-block: 1px solid var(--line); }
+    .card .tabs:empty { display: none; }
+    .card .tabs li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; cursor: default; border-radius: 0; }
+    .card .why { flex: none; font-size: 11.5px; color: var(--muted); }
+    .card button.rem { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12.5px; cursor: pointer; }
+    .card button.rem:disabled { color: var(--muted); cursor: default; }
+    .card button.rem:focus-visible { outline: 2px solid var(--marker); outline-offset: 3px; border-radius: 3px; }
+    .card p { margin: 2px 0 10px; color: var(--muted); font-size: 12px; }
     .card .acts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
     .card .acts button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line); font-weight: 600; font-size: 12px; }
-    .card .acts button.go { background: var(--ink); color: var(--card); border-color: var(--ink); }
+    .card .acts button.go { background: var(--marker); color: var(--marker-ink); border-color: var(--marker); }
+    .card .acts button.go:disabled { opacity: .5; cursor: default; }
+    .card .acts button:not(:disabled):hover { border-color: var(--ink); }
     .card .acts button:focus-visible { outline: 2px solid var(--marker); outline-offset: 1px; }
     .toast { position: fixed; z-index: 2147483647; right: 16px; bottom: 16px; max-width: 340px; display: flex; gap: 10px; align-items: flex-start;
       background: var(--ink); color: var(--card); border-radius: 8px; padding: 10px 12px; font-size: 12.5px;
       box-shadow: 0 12px 32px -8px rgba(0,0,0,.35); animation: in .16s cubic-bezier(.2,.7,.2,1); }
-    .toast i { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-top: 5px; background: var(--marker); }
+    .toast i { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-top: 5px; background: #62c9ad; }
     .toast.err i { background: var(--danger); }
     @media (prefers-reduced-motion: reduce) { .picker, .toast { animation: none; } }
   `;
@@ -653,6 +659,8 @@
     }
     const scored = pool.map((el) => ({ el, sc: buttonScore(el, sig) })).filter((x) => x.sc >= 2);
     if (!scored.length) return { el: null, reason: 'not-found' };
+    const mine = state.picked && scored.find((x) => x.el === state.picked);   // the very button you clicked on this page
+    if (mine) return { el: mine.el, reason: '' };
     const top = Math.max(...scored.map((x) => x.sc));
     let best = scored.filter((x) => x.sc === top);
     if (best.length > 1 && state.lastFilled && state.lastFilled.isConnected) {
@@ -674,7 +682,8 @@
   async function buttonApi(opts) {
     opts = opts || {};
     const sigs = opts.sigs || [opts.sig || {}];
-    if (opts.action !== 'click') { const b = findFirst(sigs); return { found: !!b.el, reason: b.reason, label: b.el ? buttonText(b.el) : '', filledHere: !!state.lastFilled }; }
+    if (opts.action !== 'click') { const b = findFirst(sigs); return { found: !!b.el, reason: b.reason, label: b.el ? buttonText(b.el) : '', filledHere: !!state.lastFilled,
+      disabled: !!(b.el && isDisabledButton(b.el)), pressed: state.clickedHref === root.location.href }; }
     if (state.clickedHref === root.location.href) return { clicked: false, reason: 'already-clicked' };
     const end = Date.now() + (opts.waitMs == null ? 4000 : opts.waitMs);
     let b;
@@ -707,7 +716,7 @@
     tip.setAttribute('role', 'status');
     const cancel = mk('button', '', 'Cancel');
     cancel.type = 'button';
-    tip.append(mk('b', '', 'Click the button to press after filling'), mk('span', '', 'Nothing is sent now'), cancel);
+    tip.append(mk('b', '', 'Click the button you want pressed'), mk('span', '', 'Nothing is sent yet'), cancel);
     wrap.append(hl, tip);
     ui.teach = { nodes: [hl, tip], off: [] };
     let picking = true;
@@ -756,52 +765,132 @@
     return { ok: true };
   }
 
+  const SCAN_TEXT = { ready: '', disabled: 'greyed out', pressed: 'already pressed', ambiguous: 'several alike', asleep: 'asleep, checked when pressed' };
+
+  /** After a pick: show which other open tabs have the same button, and press it on the ones you keep ticked. */
   function confirmButton(btn) {
+    state.picked = btn;
     const topHost = getTopHost();
     const site = DFA.storage.normalizeDomain(topHost) || 'this site';
     const family = DFA.storage.familyOf(topHost);
-    let across = !!(family && state.settings.rememberAcross);
     const sig = buttonSig(btn);
+    if (!sig.text && !sig.aria && btn.id) { sig.id = btn.id; sig.idOnly = true; sig.label = '#' + btn.id; }
+    const known = !!(sig.text || sig.aria || sig.id);
+
     const card = mk('div', 'card');
     card.setAttribute('role', 'dialog');
-    card.setAttribute('aria-label', 'Remember this button');
-    card.append(mk('span', 'title', 'After Fill all open tabs, click'), mk('div', 'btnname', sig.label));
-    const check = findButton(sig);
-    card.append(mk('p', check.el === btn ? '' : 'warn', check.el === btn
-      ? 'It looks for a button with this text on each tab and clicks it only after the fields there were filled.'
-      : 'This page has more than one button like this. It will only click where it can tell which one is meant.'));
-    let scopeBtn = null;
-    if (family) {
-      const row = mk('div', 'rem-row');
-      scopeBtn = mk('button', 'scope');
-      scopeBtn.type = 'button';
-      const paintScope = () => { scopeBtn.textContent = across ? 'all *.' + family : site; scopeBtn.setAttribute('aria-pressed', String(across)); };
-      scopeBtn.addEventListener('click', () => { across = !across; paintScope(); DFA.storage.setSettings({ rememberAcross: across }).catch(() => {}); });
-      paintScope();
-      row.append(mk('span', '', 'On'), scopeBtn);
-      card.append(row);
-    }
+    card.setAttribute('aria-label', 'Press this button');
+    const name = mk('div', 'btnname', sig.label); name.title = sig.label;
+    const sum = mk('p', 'sum', known ? 'Checking your open tabs…' : 'This button has no text, label or id, so it cannot be found again.');
+    sum.setAttribute('role', 'status');
+    const list = mk('ul', 'tabs');
+    card.append(name, sum, list);
+
+    // "also press it after every fill", and where
+    let remember = known && state.settings.rememberButton !== false;
+    const scopes = family ? ['any', 'family', 'site'] : ['any', 'site'];
+    let scope = scopes.includes(state.settings.buttonScope) ? state.settings.buttonScope : 'any';
+    const row = mk('div', 'rem-row');
+    const rem = mk('button', 'rem'); rem.type = 'button';
+    rem.setAttribute('role', 'checkbox');
+    rem.append(mk('span', 'box'), mk('span', '', 'Press after every fill on'));
+    const scopeBtn = mk('button', 'scope'); scopeBtn.type = 'button';
+    scopeBtn.title = 'Click to change where it applies';
+    row.append(rem, scopeBtn);
+    if (known) card.append(row);
+
     const acts = mk('div', 'acts');
     const no = mk('button', '', 'Cancel'); no.type = 'button';
-    const yes = mk('button', 'go', 'Remember button'); yes.type = 'button';
-    acts.append(no, yes);
+    const save = mk('button', '', 'Save only'); save.type = 'button';
+    const go = mk('button', 'go', 'Press'); go.type = 'button';
+    acts.append(no, save, go);
     card.append(acts);
+
+    const targets = new Set();
+    let scanned = false;
+    function paint() {
+      rem.setAttribute('aria-checked', String(remember));
+      scopeBtn.textContent = scope === 'any' ? 'every site' : scope === 'family' ? 'all *.' + family : site;
+      scopeBtn.disabled = !remember;
+      const n = targets.size;
+      save.style.display = remember && n ? '' : 'none';
+      go.style.display = n || remember ? '' : 'none';
+      go.textContent = n ? 'Press on ' + n + ' tab' + (n === 1 ? '' : 's') : 'Save';
+      go.disabled = !scanned;
+    }
+    function place() {
+      const r = btn.getBoundingClientRect();
+      const h = card.offsetHeight || 220;
+      const below = r.bottom + 10;
+      card.style.top = Math.max(8, below + h < root.innerHeight ? below : Math.min(r.top - h - 10, root.innerHeight - h - 8)) + 'px';
+      card.style.left = Math.max(8, Math.min(r.left, root.innerWidth - 336)) + 'px';
+    }
+    async function store() {
+      DFA.storage.setSettings({ rememberButton: remember, buttonScope: scope }).catch(() => {});
+      if (!remember) return;
+      if (scope === 'any') await DFA.storage.addButtonName(sig);
+      else await DFA.storage.setButton(topHost, sig, { family: scope === 'family' });
+    }
+    const where = () => (scope === 'any' ? 'every site' : scope === 'family' ? 'every *.' + family + ' site' : site);
+    rem.addEventListener('click', () => { remember = !remember; paint(); });
+    scopeBtn.addEventListener('click', () => { scope = scopes[(scopes.indexOf(scope) + 1) % scopes.length]; paint(); });
     no.addEventListener('click', endTeach);
-    yes.addEventListener('click', async () => {
+    const saveOnly = async () => {
+      try { await store(); endTeach(); showToast('Saved. After each fill, "' + sig.label + '" is pressed on ' + where() + '.'); }
+      catch (e) { showToast(String(e && e.message || e), 'err'); }
+    };
+    save.addEventListener('click', saveOnly);
+    go.addEventListener('click', async () => {
+      if (!targets.size) { saveOnly(); return; }
+      if (go.disabled) return;
+      go.disabled = true;
+      const tabIds = [...targets];
+      let note = '';
+      try { await store(); } catch (e) { note = ' ' + String(e && e.message || e); }
+      endTeach();     // must come before the press: teach mode swallows every click on this page
+      showToast('Pressing "' + sig.label + '" on ' + tabIds.length + ' tab' + (tabIds.length === 1 ? '' : 's') + '…' + note);
       try {
-        await DFA.storage.setButton(topHost, sig, { family: across });
-        endTeach();
-        showToast('Saved. After Fill all open tabs it clicks "' + sig.label + '" on ' + (across ? 'every *.' + family + ' site' : site) + '.');
-      } catch (e) { showToast(String(e && e.message || e), 'err'); }
+        const res = await root.chrome.runtime.sendMessage({ type: 'DFA_PRESS_BUTTONS', sigs: [sig], tabIds });
+        if (!res || !res.ok) { showToast((res && res.error) || 'The extension did not respond.', 'err'); return; }
+        showToast('Pressed "' + sig.label + '" on ' + res.clicked + ' of ' + res.total + ' tabs.', res.clicked === res.total ? '' : 'err');
+      } catch (e) { /* this page is navigating away after the press */ }
     });
+
     uiWrap().appendChild(card);
     ui.teach.nodes.push(card);
-    const r = btn.getBoundingClientRect();
-    const vw = root.innerWidth, vh = root.innerHeight, h = card.offsetHeight || 170;
-    const top = r.bottom + 10 + h < vh ? r.bottom + 10 : Math.max(8, r.top - h - 10);
-    card.style.top = top + 'px';
-    card.style.left = Math.max(8, Math.min(r.left, vw - 308)) + 'px';
-    yes.focus();
+    paint(); place();
+
+    (async () => {
+      let res = null;
+      if (known) { try { res = await root.chrome.runtime.sendMessage({ type: 'DFA_SCAN_BUTTONS', sigs: [sig] }); } catch (e) { /* reported below */ } }
+      if (!card.isConnected) return;
+      scanned = true;
+      if (known && (!res || !res.ok)) sum.textContent = 'Could not check the other tabs. You can still save the button.';
+      if (res && res.ok) {
+        const found = res.tabs.filter((t) => SCAN_TEXT[t.state] != null).sort((a, b) => b.self - a.self);
+        const others = found.filter((t) => !t.self && t.state !== 'asleep').length, all = res.tabs.filter((t) => !t.self).length;
+        sum.textContent = !all ? 'No other websites are open.' : 'Same button on ' + others + ' of ' + all + ' other open tab' + (all === 1 ? '' : 's') + '.';
+        found.forEach((t) => {
+          const li = mk('li');
+          const b = mk('button', 'rem'); b.type = 'button';
+          b.setAttribute('role', 'checkbox');
+          const ready = t.state === 'ready' || t.state === 'asleep';
+          if (ready) targets.add(t.tabId);
+          b.disabled = !ready;
+          b.setAttribute('aria-checked', String(ready));
+          b.append(mk('span', 'box'), mk('span', '', t.self ? 'This page' : t.host));
+          b.title = t.title || t.host;
+          b.addEventListener('click', () => {
+            if (targets.has(t.tabId)) targets.delete(t.tabId); else targets.add(t.tabId);
+            b.setAttribute('aria-checked', String(targets.has(t.tabId))); paint();
+          });
+          li.append(b, mk('span', 'why', SCAN_TEXT[t.state]));
+          list.appendChild(li);
+        });
+      }
+      paint(); place();
+      if (go.style.display !== 'none') go.focus(); else no.focus();
+    })();
   }
 
   /* ---------------- pinned panel (view mode "Pinned on page") ---------------- */
@@ -814,24 +903,24 @@
       box-shadow: 0 1px 0 rgba(0,0,0,.05), 0 24px 56px -18px rgba(0,0,0,.42); animation: in .16s cubic-bezier(.2,.7,.2,1); }
     .ov.dragging { user-select: none; box-shadow: 0 1px 0 rgba(0,0,0,.05), 0 32px 64px -18px rgba(0,0,0,.5); }
     .ov.dragging iframe { pointer-events: none; }
-    .bar { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 10px; background: #16171a; color: #f3f3f0; cursor: grab; border-bottom: 1px solid rgba(255,255,255,.08); }
+    .bar { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 10px; background: #12332b; color: #f4f7f6; cursor: grab; border-bottom: 1px solid rgba(255,255,255,.08); }
     .bar:active { cursor: grabbing; }
     .grip { width: 10px; height: 14px; flex: none; opacity: .55;
       background-image: radial-gradient(currentColor 1.1px, transparent 1.3px); background-size: 5px 5px; }
     .bar b { font-size: 12px; font-weight: 650; letter-spacing: .01em; flex: 1; }
-    .bar b i { font-style: normal; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ffd84d; margin-right: 7px; vertical-align: 1px; }
+    .bar b i { font-style: normal; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #62c9ad; margin-right: 7px; vertical-align: 1px; }
     .ibtn { width: 26px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; opacity: .8; }
     .ibtn:hover { opacity: 1; background: rgba(255,255,255,.14); }
     .ibtn:focus-visible { outline: 2px solid var(--marker); outline-offset: 1px; }
     .ibtn svg, .pill svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
     iframe { display: block; width: 100%; flex: 1; border: 0; background: var(--card); color-scheme: normal; }
     .pill { position: fixed; z-index: 2147483646; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 12px;
-      border: 1px solid rgba(255,255,255,.12); border-radius: 999px; background: #16171a; color: #f3f3f0; cursor: pointer;
+      border: 1px solid rgba(255,255,255,.12); border-radius: 999px; background: #12332b; color: #f4f7f6; cursor: pointer;
       font: 600 12.5px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; box-shadow: 0 12px 28px -10px rgba(0,0,0,.45);
       animation: in .16s cubic-bezier(.2,.7,.2,1); transition: transform .12s cubic-bezier(.2,.7,.2,1); }
     .pill:hover { transform: translateY(-2px); }
     .pill:focus-visible { outline: 2px solid var(--marker); outline-offset: 2px; }
-    .pill i { width: 8px; height: 8px; border-radius: 50%; background: #ffd84d; }
+    .pill i { width: 8px; height: 8px; border-radius: 50%; background: #62c9ad; }
     @media (prefers-reduced-motion: reduce) { .ov, .pill { animation: none; transition: none; } }
   `;
 
