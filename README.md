@@ -10,10 +10,10 @@ A Chrome extension for people who type the same company name, email, address and
 You save rules like `Company Name → Northwind Studio`, and it fills or replaces the matching fields in all your open tabs.
 It never opens or reloads a page, and it presses a button only if you picked or typed that button yourself.
 
-![Manifest V3](https://img.shields.io/badge/Manifest-V3-16171a?style=flat-square)
-![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-16171a?style=flat-square)
-![No dependencies](https://img.shields.io/badge/runtime_deps-0-16171a?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-106_passing-2f7d4f?style=flat-square)
+![Manifest V3](https://img.shields.io/badge/Manifest-V3-0c6b58?style=flat-square)
+![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-0c6b58?style=flat-square)
+![No dependencies](https://img.shields.io/badge/runtime_deps-0-0c6b58?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-106_passing-0c6b58?style=flat-square)
 
 </div>
 
@@ -26,6 +26,8 @@ It never opens or reloads a page, and it presses a button only if you picked or 
 ---
 
 ## What's new in 1.9
+
+**New logo (1.9.2).** A small label above a filled line, with the cursor still in the next one, in the same green as the panel. The source is [`icons/icon.svg`](icons/icon.svg).
 
 **The pin keeps the popup open (1.9.1).** It used to look and behave much like the side panel. Now it is the popup itself, at popup size, staying on top while you work in the page.
 

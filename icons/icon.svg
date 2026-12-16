@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- A form being filled: label above value, twice, with the cursor still in the second. Whole-unit grid keeps 16px sharp. -->
+  <rect width="16" height="16" rx="3.5" fill="#0c6b58"/>
+  <g fill="#8fe0c9"><rect x="3" y="3" width="4" height="1" rx=".25"/><rect x="3" y="9" width="3" height="1" rx=".25"/><rect x="11" y="10" width="1" height="4" rx=".25"/></g>
+  <g fill="#fff"><rect x="3" y="5" width="10" height="2" rx=".4"/><rect x="3" y="11" width="7" height="2" rx=".4"/></g>
+</svg>
