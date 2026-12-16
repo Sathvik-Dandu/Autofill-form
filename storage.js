@@ -11,7 +11,7 @@
   'use strict';
 
   const KEYS = { RULES: 'dfa_rules', SETTINGS: 'dfa_settings', DRAFT: 'dfa_draft', FIELDMAP: 'dfa_fieldmap', WORKSPACES: 'dfa_workspaces', ACTIVE_WS: 'dfa_active_workspace', OVERLAY: 'dfa_overlay', BUTTONS: 'dfa_buttons' };
-  const DEFAULT_SETTINGS = { autoFill: true, viewMode: 'popup', rememberField: true, rememberAcross: false, autoClick: true, clickDelaySec: 3 };
+  const DEFAULT_SETTINGS = { autoFill: true, viewMode: 'popup', rememberField: true, rememberAcross: false, autoClick: true, clickDelaySec: 3, buttonNames: '' };
   const VIEW_MODES = ['popup', 'panel', 'window'];
 
   /* ---------- pure helpers (no chrome.* needed) ---------- */
@@ -321,6 +321,23 @@
     sig = sig || {};
     return { tag: t(sig.tag, 20), type: t(sig.type, 20), text: t(sig.text, 80), aria: t(sig.aria, 80), label: t(sig.label, 60) };
   }
+  /**
+   * "Post Now, Submit, #publish-btn" -> button signatures, in the order typed (the first one found on a page wins).
+   * A plain entry matches the button's text, label, id or name; "#x" matches only the id x. Pasted HTML is reduced to its text.
+   */
+  function parseButtonNames(text) {
+    const out = [];
+    const seen = new Set();
+    String(text == null ? '' : text).replace(/<[^>]*>/g, ' ').split(/[,\n;]+/).forEach((raw) => {
+      const t = raw.replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (!t || seen.has(t.toLowerCase())) return;
+      const sig = t[0] === '#' ? { id: t.slice(1).trim(), idOnly: true, label: t } : { text: normText(t), aria: normText(t), id: t, label: t };
+      if (!(sig.idOnly ? sig.id : sig.text)) return;
+      seen.add(t.toLowerCase());
+      out.push(sig);
+    });
+    return out.slice(0, 30);
+  }
   async function getButtons() {
     const m = await readKey(KEYS.BUTTONS, {});
     return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
@@ -525,7 +542,7 @@
     normText, parseTerms, normalizeDomain, hostMatchesDomain, rulesForHosts, ruleKey, validateRuleInput,
     getRules, getSettings, setSettings, upsertRule, deleteRule, moveRule, clearRules, getDraft, setDraft,
     getFieldMap, mapForHosts, addFieldMapping, familyOf, mapKey,
-    getButtons, buttonForHosts, setButton, removeButton, removeFieldMapping, clearFieldMap,
+    parseButtonNames, getButtons, buttonForHosts, setButton, removeButton, removeFieldMapping, clearFieldMap,
     getWorkspaces, getActiveWorkspace, saveWorkspace, loadWorkspace, renameWorkspace, deleteWorkspace,
     workspaceToFile, parseWorkspaceFile, importWorkspace, sanitizeRules,
   };

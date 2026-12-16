@@ -594,7 +594,7 @@
     return { ok: true };
   }
 
-  /* ---------------- "then click this button" (Alt+Shift+B to teach it) ---------------- */
+  /* ---------------- "then click this button" (Alt+Shift+J to teach it) ---------------- */
   // You show the extension a button once (Post, Submit…). After Fill all open tabs it clicks the button that looks
   // the same on each tab: same text or label. If it cannot tell which one, or the button is missing, it does nothing.
 
@@ -622,11 +622,13 @@
     return { tag: el.tagName.toLowerCase(), type: (el.getAttribute('type') || '').toLowerCase(), text: N(text), aria: N(aria), label: text || aria || 'Button' };
   }
   function buttonScore(el, sig) {
+    if (sig.idOnly) return el.id === sig.id ? 4 : 0;
     const s = buttonSig(el);
     let sc = 0;
     if (sig.text && s.text === sig.text) sc = 3;
     else if (sig.aria && (s.aria === sig.aria || s.text === sig.aria)) sc = 2;
     else if (sig.text && s.aria === sig.text) sc = 2;
+    else if (sig.id && [el.id, el.getAttribute('name')].some((v) => v && v.toLowerCase() === sig.id.toLowerCase())) sc = 2;
     if (!sc) return 0;
     if (s.tag === sig.tag) sc += 0.5;
     if (s.type === sig.type) sc += 0.25;
@@ -644,7 +646,12 @@
   }
   /** The one button on this page that looks like the remembered one, or why there is none. */
   function findButton(sig) {
-    const scored = buttonCandidates().map((el) => ({ el, sc: buttonScore(el, sig) })).filter((x) => x.sc >= 2);
+    const pool = buttonCandidates();
+    if (sig.idOnly) {   // an id is explicit, so it may point at any visible element (some sites use a styled link or div)
+      const el = root.document.getElementById(sig.id);
+      if (el && !pool.includes(el) && DFA.detector.isVisible(el)) pool.push(el);
+    }
+    const scored = pool.map((el) => ({ el, sc: buttonScore(el, sig) })).filter((x) => x.sc >= 2);
     if (!scored.length) return { el: null, reason: 'not-found' };
     const top = Math.max(...scored.map((x) => x.sc));
     let best = scored.filter((x) => x.sc === top);
@@ -656,18 +663,23 @@
     if (best.length > 1) return { el: null, reason: 'ambiguous', count: best.length };
     return { el: best[0].el, reason: '' };
   }
+  /** First of several signatures that is on the page. Look-alikes stop the search: a later name is not a safe substitute. */
+  function findFirst(sigs) {
+    for (const sig of sigs) { const b = findButton(sig); if (b.el || b.reason === 'ambiguous') return b; }
+    return { el: null, reason: 'not-found' };
+  }
   const isDisabledButton = (el) => !!el.disabled || el.getAttribute('aria-disabled') === 'true';
 
   /** probe: is the button here?  click: wait until it is enabled (sites enable Post after typing), then click once. */
   async function buttonApi(opts) {
     opts = opts || {};
-    const sig = opts.sig || {};
-    if (opts.action !== 'click') { const b = findButton(sig); return { found: !!b.el, reason: b.reason, label: b.el ? buttonText(b.el) : '' }; }
+    const sigs = opts.sigs || [opts.sig || {}];
+    if (opts.action !== 'click') { const b = findFirst(sigs); return { found: !!b.el, reason: b.reason, label: b.el ? buttonText(b.el) : '', filledHere: !!state.lastFilled }; }
     if (state.clickedHref === root.location.href) return { clicked: false, reason: 'already-clicked' };
     const end = Date.now() + (opts.waitMs == null ? 4000 : opts.waitMs);
     let b;
     for (;;) {
-      b = findButton(sig);
+      b = findFirst(sigs);
       if (b.el && !isDisabledButton(b.el)) break;
       if (Date.now() >= end) return { clicked: false, reason: b.el ? 'disabled' : b.reason };
       await wait(200);

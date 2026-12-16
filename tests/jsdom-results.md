@@ -1,6 +1,6 @@
 ## Automated tests (jsdom + simulated chrome.* APIs)
 
-**98 passed, 0 failed, 98 total**
+**101 passed, 0 failed, 101 total**
 
 ### Unit – matching & helpers
 
@@ -114,6 +114,9 @@
 | B02 | Teach mode: hovering and clicking a page button never triggers it; Remember saves it for the whole family | ✅ PASS |
 | B03 | Clicking: waits for a disabled Post to enable, clicks once per page, picks the button in the filled form, refuses to guess | ✅ PASS |
 | B04 | After Fill all: clicks only on fully filled tabs, one by one, and notes why others were skipped | ✅ PASS |
+| B05 | Typed button names: text, label, id or name; order decides; #id may be any element; look-alikes are not guessed | ✅ PASS |
+| B06 | Typed names work on every filled tab; the taught button goes first; unrelated tabs stay out of the report | ✅ PASS |
+| M08 | Shortcuts: none uses a key Chrome keeps for itself (Alt+Shift+B was silently left unassigned), and all are different | ✅ PASS |
 | M07 | No tabs / only internal tabs: reports zero discovered (no fake success) | ✅ PASS |
 
 ### Popup UI

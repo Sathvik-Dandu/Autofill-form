@@ -13,7 +13,7 @@ It never submits anything and never opens or reloads a page.
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-16171a?style=flat-square)
 ![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-16171a?style=flat-square)
 ![No dependencies](https://img.shields.io/badge/runtime_deps-0-16171a?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-98_passing-2f7d4f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-101_passing-2f7d4f?style=flat-square)
 
 </div>
 
@@ -25,11 +25,17 @@ It never submits anything and never opens or reloads a page.
 
 ---
 
-## What's new in 1.7
+## What's new in 1.8
+
+**Type the button names yourself.** Under **Then press the button**, list the buttons to press after filling, the same way you list field names: `Post Now, Submit, #publish-btn`. A plain entry matches the button's text, label, id or name; `#something` matches only that id. The list works on every site. On each filled tab the first entry found is pressed, and a button you taught for that site goes before the list.
+
+The choose-the-button shortcut is now <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>J</kbd>. The 1.7 key, Alt+Shift+B, was never assigned by the browser.
+
+### 1.7
 
 **Fill, then press the button.** Show the extension the button once (Post, Submit, Send) and **Fill all open tabs** clicks it on every tab after filling.
 
-1. On one of the forms, press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> (or **choose the button** in the assistant) and click the button. That click is caught, so nothing is sent. A disabled Post button works too.
+1. On one of the forms, press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>J</kbd> (or **choose the button** in the assistant) and click the button. That click is caught, so nothing is sent. A disabled Post button works too.
 2. Pick **this site** or **all *.mn.co** and press **Remember button**.
 3. From then on, after <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd> fills your tabs, it clicks the button with the same text on each one, one tab at a time with a pause between them (3 s by default, set next to the switch).
 
@@ -92,7 +98,7 @@ Changed your description? Press **Edit**, change the value, then **Update and fi
 |---|---|
 | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd> | Open the rule picker on the field that has your cursor |
 | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd> | Fill / replace in all open tabs (result shows on the toolbar badge) |
-| <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> | Choose the button to click after filling (Post, Submit…) |
+| <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>J</kbd> | Choose the button to click after filling (Post, Submit…) |
 | <kbd>Ctrl</kbd> <kbd>Enter</kbd> | In the Value box: save and fill |
 
 Inside the picker: <kbd>1</kbd>–<kbd>9</kbd> picks a rule by its number, <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Enter</kbd> fills, <kbd>Esc</kbd> closes.
@@ -245,7 +251,7 @@ It asks for `tabs`, `scripting` and access to http/https pages because filling f
 
 ```bash
 npm install
-npm test            # 98 tests in jsdom, no browser needed
+npm test            # 101 tests in jsdom, no browser needed
 npm run test:e2e    # real Chrome; set CHROME_PATH to Chrome for Testing or Chromium
 npm run serve       # test pages at http://localhost:8765/pages/index.html
 ```

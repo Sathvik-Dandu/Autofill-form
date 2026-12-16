@@ -171,7 +171,7 @@
   }
 
   const CLICK_REASONS = {
-    'not-found': 'the remembered button is not on this page',
+    'not-found': 'none of your buttons is on this page',
     ambiguous: 'several buttons look the same, so none was clicked',
     disabled: 'the button stayed disabled (the site did not accept the filled values)',
     'already-clicked': 'it was already clicked on this page',
@@ -182,15 +182,16 @@
   };
 
   /** Find the remembered button in one tab (all frames) and click it in the one frame that has it. */
-  async function clickInTab(tabId, sig, waitMs) {
+  async function clickInTab(tabId, sigs, waitMs) {
     const scripting = root.chrome.scripting;
-    const probe = await scripting.executeScript({ target: { tabId, allFrames: true }, func: pageButton, args: [{ action: 'probe', sig }] });
-    const hits = (probe || []).filter((r) => r.result && r.result.found);
+    const probe = await scripting.executeScript({ target: { tabId, allFrames: true }, func: pageButton, args: [{ action: 'probe', sigs }] });
+    let hits = (probe || []).filter((r) => r.result && r.result.found);
+    if (hits.length > 1) { const own = hits.filter((r) => r.result.filledHere); if (own.length) hits = own; }   // the frame that holds the form
     if (hits.length !== 1) {
       const why = hits.length ? 'several-frames' : ((probe || []).map((r) => r.result && r.result.reason).find((x) => x && x !== 'not-found') || 'not-found');
       return { clicked: false, reason: why };
     }
-    const out = await scripting.executeScript({ target: { tabId, frameIds: [hits[0].frameId] }, func: pageButton, args: [{ action: 'click', sig, waitMs }] });
+    const out = await scripting.executeScript({ target: { tabId, frameIds: [hits[0].frameId] }, func: pageButton, args: [{ action: 'click', sigs, waitMs }] });
     return (out && out[0] && out[0].result) || { clicked: false, reason: 'no-response' };
   }
 
@@ -201,19 +202,22 @@
   async function clickAfterFill(report, o) {
     const opts = Object.assign({ waitMs: 4000, delayMs: 3000 }, o || {});
     const buttons = opts.buttons || {};
-    if (!Object.keys(buttons).length) return report;
+    const names = opts.names || [];        // typed by the user: tried on every site, after the site's own remembered button
+    if (!Object.keys(buttons).length && !names.length) return report;
     const todo = [];
     let skipped = 0;
     for (const t of report.tabs) {
       if (t.status !== 'ok') continue;
       const b = root.DFA.storage.buttonForHosts(buttons, [t.host]);
-      if (!b || !b.sig) continue;
+      const sigs = (b && b.sig ? [b.sig] : []).concat(names);
+      if (!sigs.length) continue;
       const st = t.stats;
+      if (!(b && b.sig) && !st.matched) continue;   // unrelated tab: nothing to fill, nothing to report
       let why = '';
       if (st.failed || st.ambiguous) why = 'not-filled';
       else if (!(st.filled + st.replaced)) why = 'nothing-new';
       if (why) { skipped++; t.click = { clicked: false, reason: why }; t.notes.push('Button not clicked: ' + CLICK_REASONS[why] + '.'); continue; }
-      todo.push({ t, sig: b.sig });
+      todo.push({ t, sigs });
     }
     report.clicks = { planned: todo.length, done: 0, clicked: 0, skipped, delaySec: Math.round(opts.delayMs / 1000) };
     if (!todo.length) return report;
@@ -221,10 +225,10 @@
     const emit = () => { if (typeof opts.onProgress === 'function') { try { opts.onProgress(JSON.parse(JSON.stringify(report))); } catch (e) { /* ignore */ } } };
     emit();
     for (let i = 0; i < todo.length; i++) {
-      const { t, sig } = todo[i];
+      const { t, sigs } = todo[i];
       if (i > 0 && opts.delayMs > 0) await sleep(opts.delayMs);
       let r;
-      try { r = await clickInTab(t.tabId, sig, opts.waitMs); } catch (e) { r = { clicked: false, reason: 'no-response' }; }
+      try { r = await clickInTab(t.tabId, sigs, opts.waitMs); } catch (e) { r = { clicked: false, reason: 'no-response' }; }
       t.click = r;
       if (r.clicked) report.clicks.clicked++;
       else { report.clicks.skipped++; t.notes.push('Button not clicked: ' + (CLICK_REASONS[r.reason] || r.reason || 'unknown reason') + '.'); }

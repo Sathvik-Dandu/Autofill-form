@@ -116,7 +116,7 @@
     shortcut.split('+').forEach((k) => node.appendChild(mk('kbd', '', mac ? k.replace('Alt', '⌥').replace('Shift', '⇧').replace('Ctrl', '⌃').replace('Command', '⌘') : k)));
   }
   async function showShortcuts() {
-    const fallback = { 'fill-all-open-tabs': 'Alt+Shift+F', 'fill-focused-field': 'Alt+Shift+K', 'teach-button': 'Alt+Shift+B' };
+    const fallback = { 'fill-all-open-tabs': 'Alt+Shift+F', 'fill-focused-field': 'Alt+Shift+K', 'teach-button': 'Alt+Shift+J' };
     const found = Object.assign({}, fallback);
     try {
       if (chrome.commands && chrome.commands.getAll) (await chrome.commands.getAll()).forEach((c) => { if (c.name in found) found[c.name] = c.shortcut || ''; });
@@ -815,9 +815,12 @@
   function wireAfterFill(settings) {
     $('autoClick').checked = settings.autoClick !== false;
     $('clickDelay').value = String(settings.clickDelaySec == null ? 3 : settings.clickDelaySec);
+    $('buttonNames').value = settings.buttonNames || '';
+    // saved on every keystroke: the popup can close at any moment
+    $('buttonNames').addEventListener('input', () => { S.setSettings({ buttonNames: $('buttonNames').value }).catch(() => {}); });
     $('autoClick').addEventListener('change', async () => {
       await S.setSettings({ autoClick: $('autoClick').checked });
-      setStatus($('autoClick').checked ? 'After filling, remembered buttons are clicked.' : 'Buttons are no longer clicked after filling.', 'ok');
+      setStatus($('autoClick').checked ? 'After filling all open tabs, your buttons are pressed.' : 'Buttons are no longer clicked after filling.', 'ok');
     });
     $('clickDelay').addEventListener('change', async () => {
       const n = Math.max(0, Math.min(60, Math.round(Number($('clickDelay').value) || 0)));
@@ -1028,6 +1031,8 @@
         const s = Object.assign({}, S.DEFAULT_SETTINGS, changes[S.KEYS.SETTINGS].newValue || {});
         paintView(s.viewMode === 'window' ? 'overlay' : s.viewMode);
         el.autoToggle.checked = !!s.autoFill;
+        $('autoClick').checked = s.autoClick !== false;
+        if (document.activeElement !== $('buttonNames')) $('buttonNames').value = s.buttonNames || '';
         $('rememberField').checked = s.rememberField !== false;
       }
     });

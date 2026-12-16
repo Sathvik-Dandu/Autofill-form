@@ -21,7 +21,7 @@ async function runBulkFill() {
     if (s.autoClick !== false) {
       const buttons = await DFA.storage.getButtons();
       const delay = Math.max(0, Math.min(60, Number(s.clickDelaySec) || 0));
-      await DFA.tabs.clickAfterFill(report, { buttons, delayMs: delay * 1000, onProgress: broadcast });
+      await DFA.tabs.clickAfterFill(report, { buttons, names: DFA.storage.parseButtonNames(s.buttonNames), delayMs: delay * 1000, onProgress: broadcast });
     }
     return { ok: true, report };
   })();

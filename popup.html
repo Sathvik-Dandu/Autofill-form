@@ -93,10 +93,12 @@
       </dl>
       <div class="after" id="afterFill">
         <div class="after-row">
-          <label class="remember"><input type="checkbox" id="autoClick" checked> Then click the remembered button</label>
+          <label class="remember"><input type="checkbox" id="autoClick" checked> Then press the button</label>
           <label class="pause" title="Pause between tabs, so sites do not see many posts at once">pause <input id="clickDelay" type="number" min="0" max="60" step="1" value="3" inputmode="numeric"> s</label>
         </div>
-        <p class="hint">On a form, press <span class="kbd-row" id="teachKeys"></span> or <button id="teachBtn" class="link" type="button">choose the button</button> and click it once (Post, Submit…). It clicks only on tabs where every field was filled.</p>
+        <label for="buttonNames">Button names</label>
+        <input id="buttonNames" type="text" autocomplete="off" spellcheck="false" placeholder="Post Now, Submit, #publish-btn" aria-describedby="btnHelp">
+        <p id="btnHelp" class="hint">The text on the button, or its id with a #. Separate with commas: the first one found on each tab is pressed, on any site. Or press <span class="kbd-row" id="teachKeys"></span> to <button id="teachBtn" class="link" type="button">choose the button</button> on the page.</p>
         <ul id="btnList" class="mem-list btn-list"></ul>
       </div>
       <button id="diagnose" class="diag-btn" type="button">

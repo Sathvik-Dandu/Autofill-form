@@ -1176,9 +1176,48 @@ test('B04', 'After Fill all: clicks only on fully filled tabs, one by one, and n
   assert.strictEqual(report.clicks.clicked, 1);
   assert.strictEqual(report.clicks.skipped, 3);
   assert.ok(/not every field/.test(report.tabs[1].notes[0]));
-  assert.ok(/not on this page/.test(report.tabs[2].notes[0]));
+  assert.ok(/none of your buttons is on this page/.test(report.tabs[2].notes[0]));
   assert.ok(/nothing new/.test(report.tabs[3].notes[0]));
   assert.strictEqual(report.tabs[4].notes.length, 0, 'sites without a remembered button are left alone');
+});
+
+test('B05', 'Typed button names: text, label, id or name; order decides; #id may be any element; look-alikes are not guessed', async () => {
+  assert.deepStrictEqual(S.parseButtonNames('Post Now, post now,, #go-Btn\n<button type="submit">Send it</button>').map((x) => x.label), ['Post Now', '#go-Btn', 'Send it']);
+  const p = await openHtml('<form><button type="submit">Post  Now</button><button type="button" name="draft">Later</button></form><div id="go-Btn">Go</div><button>Dup</button><button>Dup</button>');
+  await sleep(20);
+  let hit = '';
+  p.d.addEventListener('click', (e) => { e.preventDefault(); hit = e.target.textContent; });
+  const probe = (t) => p.w.__DFA_BTN__({ action: 'probe', sigs: S.parseButtonNames(t) });
+  assert.strictEqual((await probe('Publish, post now, Draft')).label, 'Post Now');
+  assert.strictEqual((await probe('draft')).label, 'Later', 'name attribute');
+  assert.strictEqual((await probe('#go-Btn')).label, 'Go');
+  assert.strictEqual((await probe('Post')).reason, 'not-found', 'no partial matches');
+  assert.strictEqual((await probe('Dup, Post Now')).reason, 'ambiguous');
+  assert.ok((await p.w.__DFA_BTN__({ action: 'click', sigs: S.parseButtonNames('Post Now'), waitMs: 50 })).clicked);
+  assert.ok(/Post\s+Now/.test(hit));
+  p.close();
+});
+
+test('B06', 'Typed names work on every filled tab; the taught button goes first; unrelated tabs stay out of the report', async () => {
+  const T = require('../tabManager.js');
+  const seen = {};
+  globalThis.chrome = Object.assign(chromeFor(makeStore()), { scripting: { executeScript: async ({ target, args }) => {
+    if (args[0].action === 'probe') { seen[target.tabId] = args[0].sigs.map((x) => x.label); return [{ frameId: 0, result: { found: true } }, { frameId: 7, result: { found: true, filledHere: true } }]; }
+    assert.deepStrictEqual(target.frameIds, [7], 'the frame with the filled form');
+    return [{ frameId: 7, result: { clicked: true } }];
+  } } });
+  const tab = (id, host, n) => ({ tabId: id, host, status: 'ok', stats: { matched: n, filled: n, replaced: 0, failed: 0, ambiguous: 0 }, notes: [] });
+  const report = { tabs: [tab(1, 'a.example', 1), tab(2, 'b.mn.co', 1), tab(3, 'news.example', 0)] };
+  await T.clickAfterFill(report, { buttons: { '*.mn.co': { sig: { text: 'post', label: 'Post' } } }, names: S.parseButtonNames('Post Now'), delayMs: 0 });
+  assert.deepStrictEqual(seen, { 1: ['Post Now'], 2: ['Post', 'Post Now'] });
+  assert.strictEqual(report.clicks.clicked, 2);
+  assert.strictEqual(report.tabs[2].notes.length, 0);
+});
+
+test('M08', 'Shortcuts: none uses a key Chrome keeps for itself (Alt+Shift+B was silently left unassigned), and all are different', async () => {
+  const keys = Object.values(require('../manifest.json').commands).map((c) => c.suggested_key.default);
+  assert.ok(!keys.some((k) => ['Alt+Shift+B', 'Alt+Shift+T', 'Alt+Shift+I', 'Alt+Shift+A'].includes(k)), keys.join());
+  assert.strictEqual(new Set(keys).size, keys.length);
 });
 
 test('M07', 'No tabs / only internal tabs: reports zero discovered (no fake success)', async () => {
