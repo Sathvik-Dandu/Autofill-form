@@ -186,8 +186,8 @@
       if (mode === 'overlay') {
         const tab = await activeTab();
         const res = await chrome.runtime.sendMessage({ type: 'DFA_OVERLAY_SHOW', tabId: tab && tab.id });
-        if (res && res.ok) { if (VIEW === 'popup') window.close(); }
-        else setStatus('Pinned mode is on. ' + (res && res.error ? 'It could not appear here: ' + res.error + '. Open a normal website and click the toolbar icon.' : 'Reload the extension on chrome://extensions, then click the toolbar icon on a website.'), 'warn');
+        if (res && res.ok) { if (VIEW === 'popup' || (VIEW === 'panel' && !(await chrome.tabs.getCurrent()))) window.close(); }   // the side panel makes way too
+        else setStatus('The popup will stay open from now on. ' + (res && res.error ? 'It could not appear here: ' + res.error + '. Open a normal website and click the toolbar icon.' : 'Reload the extension on chrome://extensions, then click the toolbar icon on a website.'), 'warn');
         return;
       }
       setStatus(mode === 'panel' ? 'Side panel is on.' : 'From now on the toolbar icon opens a popup.' + (VIEW === 'panel' ? ' You can close this panel.' : ''), 'ok');

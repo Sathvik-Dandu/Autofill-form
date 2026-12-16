@@ -13,7 +13,7 @@ It never opens or reloads a page, and it presses a button only if you picked or 
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-16171a?style=flat-square)
 ![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-16171a?style=flat-square)
 ![No dependencies](https://img.shields.io/badge/runtime_deps-0-16171a?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-105_passing-2f7d4f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-106_passing-2f7d4f?style=flat-square)
 
 </div>
 
@@ -26,6 +26,8 @@ It never opens or reloads a page, and it presses a button only if you picked or 
 ---
 
 ## What's new in 1.9
+
+**The pin keeps the popup open (1.9.1).** It used to look and behave much like the side panel. Now it is the popup itself, at popup size, staying on top while you work in the page.
 
 **Four sections instead of one long page.** **Rules**, **Buttons**, **Workspaces** and **Report** each have their own tab, and **Fill all open tabs** stays at the bottom of every one. The panel reopens on the section you used last. The button also says what it will press afterwards.
 
@@ -174,10 +176,10 @@ If Chrome hasn't assigned the shortcut (another extension took it), the assistan
 - With **Remember on site** ticked, a field you picked by hand is recognised next time and filled automatically, by both auto-fill and the bulk button.
 - Payment, password, file, read-only and disabled fields are refused, with a short message saying why.
 
-### Popup, side panel or pinned on page
+### Popup, side panel or pinned popup
 
 <p align="center">
-  <img src="docs/pinned.png" width="720" alt="The assistant pinned over a website form, with a dark title bar holding minimise and close buttons">
+  <img src="docs/pinned.png" width="720" alt="The popup kept open over a website form while the user types in the page">
 </p>
 
 The three icons in the header decide what the toolbar icon opens:
@@ -186,11 +188,11 @@ The three icons in the header decide what the toolbar icon opens:
 |---|---|---|
 | Popup | Chrome's standard popup | Until you click the page |
 | Side panel | Docked beside the page | Until you close the panel |
-| Pinned on page | Floating over the website, on every tab | Until you minimise or close it |
+| Pin | The same popup, kept on top of the website on every tab | Until you minimise or close it |
 
-The pinned panel can be dragged by its title bar and remembers where you put it. Minimise shrinks it to a small pill in the corner; click the pill to bring it back.
+Chrome always closes its own popup when you click elsewhere, so the pin draws the same popup, at the same size, on the page itself. It can be dragged by the strip at its top and remembers where you put it. Minimise shrinks it to a small pill in the corner; click the pill to bring it back.
 You can click and type on the page while it is open, and **Fill field** still fills the field you were last in.
-On pages Chrome protects (`chrome://`, the Web Store) nothing can be drawn over the page, so the toolbar icon opens the side panel there instead.
+On pages Chrome protects (`chrome://`, the Web Store) nothing can be drawn over the page, so the toolbar icon opens the normal popup there.
 
 ### Diagnose: why wasn't a field filled?
 
@@ -265,7 +267,7 @@ It asks for `tabs`, `scripting` and access to http/https pages because filling f
 
 ```bash
 npm install
-npm test            # 105 tests in jsdom, about 8 seconds, no browser needed
+npm test            # 106 tests in jsdom, about 8 seconds, no browser needed
 npm run test:e2e    # real Chrome; set CHROME_PATH to Chrome for Testing or Chromium
 npm run serve       # test pages at http://localhost:8765/pages/index.html
 ```

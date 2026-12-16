@@ -171,8 +171,8 @@ chrome.commands.onCommand.addListener(async (command) => {
 /* ---------------- how the toolbar icon opens the assistant ---------------- */
 // popup   : Chrome's normal popup, closes when you click away.
 // panel   : Chrome side panel, stays docked next to the page until you close it.
-// overlay : pinned on the page itself, above the website, on every tab, until you minimise or close it.
-//           (Chrome gives extensions no "always on top" window, so the panel lives inside the page instead.)
+// overlay : the popup, kept open. Chrome always closes its own popup on the first click elsewhere, so the same
+//           popup is drawn on the page instead, on every tab, until you minimise or close it.
 
 let cachedMode = 'popup';
 
@@ -214,13 +214,23 @@ async function syncViewMode() {
   return s.viewMode;
 }
 
+/** Chrome's own pages allow nothing on top of them, so there the icon opens the normal popup (never the side panel). */
+async function openPlainPopup(tab) {
+  try {
+    await chrome.action.setPopup({ popup: 'popup.html' });
+    await chrome.action.openPopup({ windowId: tab.windowId });
+  } catch (e) {   // Chrome before 127
+    chrome.windows.create({ url: 'popup.html?view=window', type: 'popup', width: 436, height: 640 }).catch(() => {});
+  } finally { if (cachedMode !== 'popup') chrome.action.setPopup({ popup: '' }).catch(() => {}); }
+}
+
 // Only fires when there is no popup, i.e. in pinned mode (panel mode is handled by Chrome itself).
 chrome.action.onClicked.addListener(async (tab) => {
   const web = tab && DFA.tabs.isHttp(tab.url) && !DFA.tabs.isProtectedUrl(tab.url);
-  // On chrome:// pages nothing can be pinned, so use the side panel there. It must open inside the click.
-  if (!web && cachedMode === 'overlay' && chrome.sidePanel && chrome.sidePanel.open) { chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {}); return; }
   const mode = await syncViewMode();
-  if (mode === 'overlay' && web) showOverlay(tab.id);
+  if (mode !== 'overlay') return;
+  if (web && (await showOverlay(tab.id)).ok) return;
+  await openPlainPopup(tab);
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {

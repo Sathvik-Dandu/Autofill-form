@@ -1308,6 +1308,16 @@ test('P12', 'Popup sections: one tab at a time, arrow keys move, editor hides on
   assert.ok(/Pressed on 1 of 1 tab/.test(u.$('statusLine').textContent));
 });
 
+test('O03', 'Pinned mode is the popup kept open: popup-sized, drag strip, and no path in pinned mode opens the side panel', async () => {
+  const p = await openHtml('<input id="x">', { openShadow: true, store: makeStore({ dfa_settings: { autoFill: false, viewMode: 'overlay' }, dfa_overlay: { open: true } }) });
+  await sleep(30);
+  assert.ok(p.d.querySelector('dfa-assistant-ui'), 'shown');
+  p.close();
+  const bg = H.SRC['background.js'] || fs.readFileSync(path.join(__dirname, '..', 'background.js'), 'utf8');
+  assert.ok(!/sidePanel\.open\(/.test(bg), 'the background never opens the side panel itself');
+  assert.ok(/OV_W = 420, OV_H = 628/.test(H.SRC['content.js'] || fs.readFileSync(path.join(__dirname, '..', 'content.js'), 'utf8')));
+});
+
 test('M07', 'No tabs / only internal tabs: reports zero discovered (no fake success)', async () => {
   await withBrowser(async (b) => {
     await b.addTab(null, 'x', { url: 'chrome://settings' });

@@ -293,8 +293,7 @@ html .dock > .bar { position: absolute; inset: -1px 0 auto; max-width: none; hei
 
 #closeEditor { margin-right: -7px; }
 
-/* the pinned panel already has a title bar */
-html[data-view="overlay"] .brand { display: none; }
-html[data-view="overlay"] .top-tools { flex: 1; justify-content: space-between; }
+/* pinned popup: the drag strip above already gives the space */
+html[data-view="overlay"] .top { padding-top: 2px; }
 .with-icon { text-align: left; }
 @media (max-width: 359px) { .brand h1 { display: none; } #teachBtn { font-size: 12px; } }

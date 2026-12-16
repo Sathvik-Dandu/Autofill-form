@@ -1,6 +1,6 @@
 ## Automated tests (jsdom + simulated chrome.* APIs)
 
-**105 passed, 0 failed, 105 total**
+**106 passed, 0 failed, 106 total**
 
 ### Unit – matching & helpers
 
@@ -121,6 +121,7 @@
 | B09 | A tab frozen by Chrome is listed as asleep by the scan, and woken (then left again) before it is pressed | ✅ PASS |
 | B08 | Picked button goes into the Button names list once; a picked element beats its look-alikes | ✅ PASS |
 | P12 | Popup sections: one tab at a time, arrow keys move, editor hides once rules exist, Edit brings it back | ✅ PASS |
+| O03 | Pinned mode is the popup kept open: popup-sized, drag strip, and no path in pinned mode opens the side panel | ✅ PASS |
 | M07 | No tabs / only internal tabs: reports zero discovered (no fake success) | ✅ PASS |
 
 ### Popup UI

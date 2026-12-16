@@ -898,19 +898,17 @@
   // Only the top frame draws it. Open/minimised/position live in storage, so every tab shows the same state.
 
   const OVERLAY_CSS = `
-    .ov { position: fixed; z-index: 2147483646; width: 400px; display: flex; flex-direction: column; background: var(--card);
+    .ov { position: fixed; z-index: 2147483646; width: 420px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; background: var(--card);
       border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
       box-shadow: 0 1px 0 rgba(0,0,0,.05), 0 24px 56px -18px rgba(0,0,0,.42); animation: in .16s cubic-bezier(.2,.7,.2,1); }
     .ov.dragging { user-select: none; box-shadow: 0 1px 0 rgba(0,0,0,.05), 0 32px 64px -18px rgba(0,0,0,.5); }
     .ov.dragging iframe { pointer-events: none; }
-    .bar { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 10px; background: #12332b; color: #f4f7f6; cursor: grab; border-bottom: 1px solid rgba(255,255,255,.08); }
+    .bar { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 28px; padding: 2px 8px 0; background: var(--card); color: var(--muted); cursor: grab; position: relative; }
     .bar:active { cursor: grabbing; }
-    .grip { width: 10px; height: 14px; flex: none; opacity: .55;
-      background-image: radial-gradient(currentColor 1.1px, transparent 1.3px); background-size: 5px 5px; }
-    .bar b { font-size: 12px; font-weight: 650; letter-spacing: .01em; flex: 1; }
-    .bar b i { font-style: normal; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #62c9ad; margin-right: 7px; vertical-align: 1px; }
+    .grip { position: absolute; left: 50%; top: 9px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); transition: background .15s; }
+    .bar:hover .grip { background: var(--muted); }
     .ibtn { width: 26px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; opacity: .8; }
-    .ibtn:hover { opacity: 1; background: rgba(255,255,255,.14); }
+    .ibtn:hover { opacity: 1; color: var(--ink); background: var(--soft); }
     .ibtn:focus-visible { outline: 2px solid var(--marker); outline-offset: 1px; }
     .ibtn svg, .pill svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
     iframe { display: block; width: 100%; flex: 1; border: 0; background: var(--card); color-scheme: normal; }
@@ -925,7 +923,7 @@
   `;
 
   const ov = { state: null, el: null, saveTimer: null, watch: null };
-  const OV_W = 400;
+  const OV_W = 420, OV_H = 628;   // the popup's own size plus the drag strip: pinning keeps the popup, it does not dock a sidebar
 
   function isTopFrame() { try { return root.top === root; } catch (e) { return false; } }
 
@@ -975,10 +973,10 @@
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Form Assistant');
     const bar = mk('div', 'bar');
-    const title = mk('b'); title.append(mk('i'), root.document.createTextNode('Form Assistant'));
+    bar.title = 'Drag to move';
     const min = mk('button', 'ibtn'); min.type = 'button'; min.title = 'Minimise'; min.setAttribute('aria-label', 'Minimise'); min.appendChild(svgIcon('M3.5 8.5h9'));
     const close = mk('button', 'ibtn'); close.type = 'button'; close.title = 'Close (click the toolbar icon to bring it back)'; close.setAttribute('aria-label', 'Close'); close.appendChild(svgIcon('M4 4l8 8M12 4l-8 8'));
-    bar.append(mk('span', 'grip'), title, min, close);
+    bar.append(mk('span', 'grip'), min, close);
     const frame = mk('iframe');
     frame.title = 'Form Assistant';
     frame.src = root.chrome.runtime.getURL('popup.html?view=overlay');
@@ -1020,9 +1018,9 @@
     if (!ov.el || ov.el.dataset.kind !== 'panel') return;
     const s = ov.state || {};
     const vw = root.innerWidth, vh = root.innerHeight;
-    const h = Math.max(320, Math.min(720, vh - 32));
-    const right = Math.max(8, Math.min(s.right == null ? 16 : s.right, vw - OV_W - 8));
-    const top = Math.max(8, Math.min(s.top == null ? 16 : s.top, vh - Math.min(h, vh - 16) - 8));
+    const h = Math.max(320, Math.min(OV_H, vh - 16));
+    const right = Math.max(8, Math.min(s.right == null ? 12 : s.right, vw - OV_W - 8));
+    const top = Math.max(8, Math.min(s.top == null ? 8 : s.top, vh - Math.min(h, vh - 16) - 8));
     ov.el.style.height = Math.min(h, vh - 16) + 'px';
     ov.el.style.left = Math.max(8, vw - OV_W - right) + 'px';
     ov.el.style.top = top + 'px';
